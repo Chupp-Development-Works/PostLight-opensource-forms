@@ -10,7 +10,7 @@ import { deliver, readRow, startSending } from "./send.js";
 import {
   AREAS, countAll, ensureSchema, findAnswers, findSubscribers, forgetTries, loadForm, loadForms, loadVersion, loadWebsites, logActivity, mayTry, newCode, newToken, removeWebsite, saveForm, savePicture, saveWebsite,
 } from "./store.js";
-import { addPeople, leave, MAX_IMPORT, quietly, readPeople, STATUS, stopWaiting, syncSubscriber } from "./subscribers.js";
+import { addPeople, leave, MAX_IMPORT, quietly, readPeople, STATUS, stopWaiting, syncSubscriber, welcomeEmail } from "./subscribers.js";
 import { formPageHtml } from "./submit.js";
 import accessLogo from "./third-party/cloudflare-cloud.png";
 import discordLogo from "./third-party/discord.svg";
@@ -217,6 +217,7 @@ async function settings(route) {
     emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook"),
     turnstileKey, turnstileSecret: turnstileKey ? text(form, "turnstileSecret") || website.turnstileSecret : "",
     senderName: text(form, "senderName"), senderEmail: text(form, "senderEmail"), replyTo: text(form, "replyTo"), address: text(form, "address"),
+    welcome: { on: form.has("welcome-on"), subject: text(form, "welcome-subject").slice(0, 200).replace(/\s+/g, " "), text: text(form, "welcome-text").slice(0, 5000) },
     keepDays: Object.fromEntries(["inbox", "done", "archive"].map((area) => [area, Number(text(form, `keep-${area}`))])),
   };
   const testTo = text(form, "testTo");
@@ -232,7 +233,7 @@ async function settings(route) {
   await log(`Changed the settings of ${next.name}`);
 
   const job = text(form, "do");
-  if (job !== "test" && job !== "test-newsletter") return redirect(base, "saved");
+  if (!["test", "test-newsletter", "test-welcome"].includes(job)) return redirect(base, "saved");
   const saved = { ...view, website: next, websites: view.websites.map((one) => (one.id === next.id ? next : one)) };
   const fail = (why, status = 400) => send(pages.settingsPage({ ...saved, problem: why }, next, { sentTo: testTo }), status);
   if (job === "test") {
@@ -243,6 +244,12 @@ async function settings(route) {
   const setup = setupProblem(env, next);
   if (setup) return fail(`Saved. ${setup}`);
   if (!isEmail(testTo)) return fail("Saved. Enter an address to send the test to.");
+  if (job === "test-welcome") {
+    if (!next.welcome.on) return fail("Saved. Switch the welcome email on to test it.");
+    const { headers, ...email } = welcomeEmail(next, { origin: url.origin, name: "", leave: `${url.origin}/unsubscribe/preview` });
+    const { ok, problem: why } = await new Resend(env).call("POST", "/emails", { ...email, to: [testTo], subject: `Test: ${email.subject}` });
+    return ok ? redirect(base, "sent") : fail(`Saved, but the test failed. ${why}`, 502);
+  }
   const failed = await sendTest(new Resend(env), next, { subject: "Newsletters are working", preview: "", blocks: [{ type: "heading", text: "Newsletters are working" }, { type: "text", text: `This is a test from ${next.name}. Your newsletters will look like this one.` }] }, testTo, url.origin);
   return failed ? fail(`Saved, but the test failed. ${failed}`, 502) : redirect(base, "sent");
 }

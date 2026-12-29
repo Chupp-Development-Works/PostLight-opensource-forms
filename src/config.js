@@ -43,6 +43,7 @@ export const WEBSITE = {
   senderEmail: "",
   replyTo: "",
   address: "", // A postal address, which the law asks for in newsletters.
+  welcome: { on: false, subject: "", text: "" }, // Sent once someone has confirmed.
   keepDays: { inbox: 0, done: 0, archive: 0 },
 };
 
@@ -87,6 +88,10 @@ export function websiteProblem(name, site) {
   if (site.senderName.length > 60 || /[<>"\r\n]/.test(site.senderName)) return "Keep the sender's name under 60 characters, without quotes or brackets.";
   if (site.senderEmail && !isEmail(site.senderEmail)) return "Check the address newsletters come from.";
   if (site.replyTo && !isEmail(site.replyTo)) return "Check the address for replies.";
+  if (site.welcome.on) {
+    if (!site.welcome.subject || !site.welcome.text) return "Write a subject and a text for the welcome email, or switch it off.";
+    if (/\{\{/.test(site.welcome.subject)) return "Names only work in the text of the welcome email, not in its subject.";
+  }
   if (site.address.length > 300) return "Keep the postal address under 300 characters.";
   if (!Object.values(site.keepDays).every((days) => KEEP_DAYS.includes(days))) return "Choose how long to keep answers in each area.";
   return null;

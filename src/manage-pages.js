@@ -48,6 +48,7 @@ const toggle = (name, checked, label) => html`<label class="switch"><input type=
 const copyBox = (code) => html`<div class="snippet"><code>${code}</code><button type="button" class="small" data-copy>Copy</button></div>`;
 const removeBox = (summary, warning, action) => html`<details class="remove"><summary>${summary}</summary>
   <p>${warning}</p><form method="post" action="${action}"><button class="danger">${summary}</button></form></details>`;
+const MARKS = html`<p class="hint"><code>{{name|there}}</code> becomes their first name. <code>**bold**</code> and <code>[link](https://...)</code> work too.</p>`;
 const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 // How someone signs in is their picture. The logos belong to their owners.
@@ -202,7 +203,12 @@ export function settingsPage(ctx, site, { sentTo } = {}) {
       <div class="field"><label for="replyTo">Replies go to (optional)</label><input id="replyTo" name="replyTo" type="email" value="${site.replyTo}" placeholder="you@example.com"></div>
       <div class="field"><label for="address">Postal address</label><textarea id="address" name="address" rows="2" maxlength="300" placeholder="PO Box 123, Springfield, IL 62701">${site.address}</textarea><p class="hint">Shown at the bottom of every newsletter, because the law in the US and elsewhere asks for one. A PO box is fine.</p></div>
       <div class="field"><label for="testTo">Send a test to</label><input id="testTo" name="testTo" type="email" value="${sentTo ?? (ctx.person.email || site.emailTo)}" placeholder="you@example.com"></div>
-      <div class="actions"><button name="do" value="test-newsletter">Save and send a test</button></div></div>
+      <div class="actions"><button name="do" value="test-newsletter">Save and send a test</button></div>
+      <fieldset class="way gap">${toggle("welcome-on", site.welcome.on, "Welcome new subscribers by email")}<div class="set">
+        <div class="field"><label for="welcome-subject">Subject</label><input id="welcome-subject" name="welcome-subject" value="${site.welcome.subject}" maxlength="200" placeholder="Welcome to ${site.name}"></div>
+        <div class="field"><label for="welcome-text">Text</label><textarea id="welcome-text" name="welcome-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for signing up. We write once a month.">${site.welcome.text}</textarea>${MARKS}</div>
+        <p class="hint">Sent right after someone confirms, with a link to unsubscribe. People you add yourself don't get it.</p>
+        <div class="actions gap"><button name="do" value="test-welcome">Save and send a test</button></div></div></fieldset></div>
 
     <h2 id="spam">Spam</h2>
     <div class="card"><p class="soft">A hidden field, a timer and a limit per visitor already keep most spam out. If that isn't enough, add <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener">Cloudflare Turnstile</a>, which is free. Make a widget there for the addresses above${ctx.origin.startsWith("https:") && html` and <code>${new URL(ctx.origin).hostname}</code>`}.</p>
@@ -317,7 +323,7 @@ export function formPage(ctx, form, replyProblem) {
       <div class="field gap" id="form-to"><label for="form-emailTo">Email them to (optional)</label><input id="form-emailTo" type="email" maxlength="200" placeholder="${website.emailTo || "you@example.com"}"><p class="hint">${website.emailTo ? html`Leave it empty to use ${website.emailTo}, from Settings.` : "Only for this form."} It has to be a verified destination address in Cloudflare.</p></div>
       <fieldset class="way">${toggle("form-reply", false, "Send an automatic reply")}<div class="set">${replyProblem && html`<p class="note warn">${replyProblem} Until then, no reply goes out. <a href="/manage/w/${website.id}/settings#newsletters">Open Settings</a></p>`}
         <div class="field"><label for="reply-subject">Subject</label><input id="reply-subject" maxlength="200" placeholder="We got your message"></div>
-        <div class="field"><label for="reply-text">Text</label><textarea id="reply-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for writing. We answer within two days."></textarea><p class="hint"><code>{{name|there}}</code> becomes their first name. <code>**bold**</code> and <code>[link](https://...)</code> work too.</p></div>
+        <div class="field"><label for="reply-text">Text</label><textarea id="reply-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for writing. We answer within two days."></textarea>${MARKS}</div>
         <p class="hint">Goes to the address they fill in, at most three times a day. Each one counts toward your daily limit at Resend.</p></div></fieldset></div>
     <div class="save actions"><button type="button" class="primary" id="save">${isNew ? "Create form" : "Save changes"}</button><span class="soft" id="save-note" role="status"></span></div>
     ${!isNew && html`<form class="gap" method="post" action="${base}/${id}/copy"><button>Make a copy</button></form>`}${!isNew && removeBox("Remove this form", "It stops working on your website. Its answers stay in the inbox.", `${base}/${id}/remove`)}</div>

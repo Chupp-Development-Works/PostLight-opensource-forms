@@ -225,12 +225,14 @@ function renderBlock(block, website, { origin, fill }) {
 
 const plain = (value) => value.replace(LINK, "$1 ($2)").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, "$1$2");
 
+export const signedUp = (website) => `You get this because you signed up for the ${website.name} newsletter.`;
+
 // `isLive` is what Resend gets. Otherwise it's a preview or a test, where
 // there's nobody to unsubscribe.
 export function renderNewsletter(website, newsletter, { origin, isLive = false }) {
   return renderLetter(website, newsletter, {
     origin, fill: isLive ? byResend : (other) => other,
-    why: `You get this because you signed up for the ${website.name} newsletter.`,
+    why: signedUp(website),
     leave: isLive ? "{{{RESEND_UNSUBSCRIBE_URL}}}" : `${origin}/unsubscribe/preview`,
   });
 }

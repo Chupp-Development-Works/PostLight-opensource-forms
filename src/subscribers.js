@@ -1,5 +1,5 @@
 import { isEmail } from "./config.js";
-import { confirmEmail } from "./email.js";
+import { confirmEmail, renderNote, signedUp } from "./email.js";
 import { html } from "./html.js";
 import { OutOfBudget, senderOf, setupProblem } from "./resend.js";
 import { siteError, sitePage } from "./site-page.js";
@@ -63,6 +63,25 @@ export async function sendConfirmation(db, resend, website, row, now) {
   }
   return setAside(db, "mail", row, result, now);
 }
+
+// The same for the welcome email. It's marked as sent first and only put back if
+// it fails, so two runs at once can't send it twice.
+export async function sendWelcome(db, resend, website, { id }, now) {
+  const row = await db.prepare("UPDATE subscribers SET mail = 0 WHERE id = ? AND mail = 2 RETURNING *").bind(id).first();
+  if (!website.welcome.on || row?.status !== "active") return true;
+  const result = await resend.call("POST", "/emails", { to: [row.email], ...welcomeEmail(website, { origin: row.origin, name: row.name, leave: `${row.origin}/unsubscribe/${row.token}` }) });
+  if (!result.ok) return setAside(db, "mail", { id, mail: 2 }, result, now);
+  await db.prepare("UPDATE subscribers SET problem = '' WHERE id = ? AND sync = 0").bind(id).run();
+  return true;
+}
+
+export const welcomeEmail = (website, { origin, name, leave }) => ({
+  from: senderOf(website),
+  ...(website.replyTo && { reply_to: website.replyTo }),
+  ...renderNote(website, website.welcome, { origin, name, leave, why: signedUp(website) }),
+  // Lets mail apps show their own button to unsubscribe.
+  headers: { "List-Unsubscribe": `<${leave}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+});
 
 // Tells Resend about one person: that they're on this website's list, or that
 // they've left it. Returns false if it's no use going on right now.
@@ -129,9 +148,9 @@ export async function catchUp(db, env, resend, websites, now) {
   const ready = new Map(websites.filter((website) => !setupProblem(env, website)).map((website) => [website.id, website]));
   if (ready.size === 0) return;
   const mine = JSON.stringify([...ready.keys()]);
-  const jobs = [["mail", 10, sendConfirmation], ["sync", 15, syncSubscriber]];
-  for (const [kind, limit, work] of jobs) {
-    const { results } = await db.prepare(`SELECT * FROM subscribers WHERE ${kind} = 1 AND website_id IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?`).bind(mine, limit).all();
+  const jobs = [["mail", 1, 10, sendConfirmation], ["mail", 2, 10, sendWelcome], ["sync", 1, 15, syncSubscriber]];
+  for (const [kind, value, limit, work] of jobs) {
+    const { results } = await db.prepare(`SELECT * FROM subscribers WHERE ${kind} = ${value} AND website_id IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?`).bind(mine, limit).all();
     if (results.length === 0 || (await isWaiting(db, kind, now))) continue;
     for (const row of results) if (!(await work(db, resend, ready.get(row.website_id), row, now))) break;
     await markChanged(db, now);
@@ -193,10 +212,12 @@ export async function handleConfirm(request, env, ctx, resend, token) {
   if (row.status === "active") return done();
   if (now - row.asked_at > CONFIRM_MS) return gone();
   if (request.method !== "POST") return sitePage(website, "One last step", html`<p>Send the ${website.name} newsletter to <strong>${row.email}</strong>?</p>${action("Confirm my subscription")}`);
-  const active = await db.prepare("UPDATE subscribers SET status = 'active', added_by = '', confirmed_at = ?, left_at = 0, mail = 0, sync = 1, problem = '' WHERE id = ? AND status = 'pending' RETURNING *").bind(now, row.id).first();
+  const active = await db.prepare("UPDATE subscribers SET status = 'active', added_by = '', confirmed_at = ?, left_at = 0, mail = ?, sync = 1, problem = '' WHERE id = ? AND status = 'pending' RETURNING *").bind(now, website.welcome.on ? 2 : 0, row.id).first();
   ctx.waitUntil(quietly(async () => {
     await markChanged(db, now);
-    if (active && !setupProblem(env, website)) await syncSubscriber(db, resend, website, active, now);
+    if (!active || setupProblem(env, website)) return;
+    await syncSubscriber(db, resend, website, active, now);
+    if (active.mail && !(await isWaiting(db, "mail", now))) await sendWelcome(db, resend, website, active, now);
   }));
   return done();
 }

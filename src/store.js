@@ -42,11 +42,13 @@ async function createTables(db) {
     "CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, website_id TEXT NOT NULL, form_id TEXT NOT NULL, form_name TEXT NOT NULL, created_at INTEGER NOT NULL, email TEXT NOT NULL, who TEXT NOT NULL, data TEXT NOT NULL, words TEXT NOT NULL, page TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, moved_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS answers_area ON answers (website_id, done, id)",
     "CREATE INDEX IF NOT EXISTS answers_recent ON answers (website_id, created_at)",
-    // `mail` is 1 while a confirmation email has to go out. `sync` is 1 while
+    // `mail` is 1 while a confirmation email has to go out, and 2 while it's the
+    // welcome email. `sync` is 1 while
     // Resend doesn't know about the last change yet.
     "CREATE TABLE IF NOT EXISTS subscribers (id INTEGER PRIMARY KEY, website_id TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, token TEXT NOT NULL UNIQUE, source TEXT NOT NULL DEFAULT '', added_by TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT '', asked_at INTEGER NOT NULL DEFAULT 0, confirmed_at INTEGER NOT NULL DEFAULT 0, left_at INTEGER NOT NULL DEFAULT 0, mail INTEGER NOT NULL DEFAULT 0, sync INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '', UNIQUE (website_id, email))",
     "CREATE INDEX IF NOT EXISTS subscribers_status ON subscribers (website_id, status, id)",
     "CREATE INDEX IF NOT EXISTS subscribers_mail ON subscribers (id) WHERE mail = 1",
+    "CREATE INDEX IF NOT EXISTS subscribers_welcome ON subscribers (id) WHERE mail = 2",
     "CREATE INDEX IF NOT EXISTS subscribers_sync ON subscribers (id) WHERE sync = 1",
     "CREATE TABLE IF NOT EXISTS newsletters (id INTEGER PRIMARY KEY, website_id TEXT NOT NULL, subject TEXT NOT NULL, preview TEXT NOT NULL DEFAULT '', blocks TEXT NOT NULL, status TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL, send_at INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 0, broadcast TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', held_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS newsletters_website ON newsletters (website_id, id)",

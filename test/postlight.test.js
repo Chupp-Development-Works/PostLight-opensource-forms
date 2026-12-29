@@ -420,6 +420,47 @@ test("people who never confirm are forgotten, but not that someone left", async 
 
 // Newsletters
 
+const WELCOME = { on: true, subject: "Welcome", text: "Hi {{name|there}}, good to have you." };
+
+test("the welcome email goes out once, after confirming, and has a link that unsubscribes", async () => {
+  const app = await (await install()).website({ welcome: WELCOME });
+  await app.answer({ name: "Ana Lee", email: "ana@x.test", _subscribe: "1" });
+  assert.equal(app.resend.emails.length, 1); // Only the one to confirm.
+  const { token } = await app.subscriber("ana@x.test");
+  await app.post(`/confirm/${token}`);
+  await app.post(`/confirm/${token}`);
+  await app.minute();
+  assert.equal(app.resend.emails.length, 2);
+  const welcome = app.resend.emails[1];
+  assert.match(welcome.text, /^Hi Ana, good to have you\./);
+  assert.match(welcome.text, /PO Box 1/);
+  assert.equal(welcome.headers["List-Unsubscribe"], `<${ORIGIN}/unsubscribe/${token}>`);
+  assert.match(welcome.html, new RegExp(`href="${ORIGIN}/unsubscribe/${token}"`));
+  // What a mail app's own button does.
+  await app.post(`/unsubscribe/${token}`, { "List-Unsubscribe": "One-Click" }, { cookies: "", headers: { Origin: "" } });
+  assert.equal((await app.subscriber("ana@x.test")).status, "unsubscribed");
+  // People you add yourself don't get one.
+  await app.post("/manage/w/bakery/subscribers/add", { people: "ben@x.test", agreed: "1" });
+  await app.minute();
+  assert.equal(app.resend.emails.length, 2);
+});
+
+test("a welcome email waits for Resend, but not for someone who has left", async () => {
+  const app = await (await install()).website({ welcome: WELCOME });
+  let isAway = false;
+  app.resend.trouble = () => (isAway ? "lost before" : undefined);
+  for (const email of ["ana@x.test", "ben@x.test"]) await app.answer({ email, _subscribe: "1" });
+  isAway = true;
+  for (const email of ["ana@x.test", "ben@x.test"]) await app.post(`/confirm/${(await app.subscriber(email)).token}`);
+  await app.post(`/unsubscribe/${(await app.subscriber("ben@x.test")).token}`);
+  isAway = false;
+  await app.minute(Date.now() + 5 * 60_000);
+  await app.minute(Date.now() + 10 * 60_000);
+  assert.deepEqual(app.resend.emails.filter((email) => email.subject === "Welcome").map((email) => email.to[0]), ["ana@x.test"]);
+  const ana = await app.subscriber("ana@x.test");
+  assert.deepEqual([ana.mail, ana.sync, ana.problem], [0, 0, ""]);
+});
+
 test("a newsletter goes out once, to that website's list", async () => {
   const app = await (await install()).website();
   await app.subscribed("ana@x.test", "ben@x.test");
