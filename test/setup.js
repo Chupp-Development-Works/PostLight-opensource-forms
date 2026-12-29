@@ -45,6 +45,7 @@ class FakeResend {
       const segment = new URLSearchParams(path.split("?")[1]).get("segment_id");
       return ok({ has_more: false, data: [...this.contacts.values()].filter((one) => one.segments.includes(segment)) });
     }
+    if (/^\/segments\/segment\d+$/.test(path)) return this.segments[Number(path.slice(17)) - 1] ? ok({ id: path.slice(10) }) : missing;
     const [, email, segment] = /^\/contacts\/([^/]+)(?:\/segments\/(.+))?$/.exec(path) ?? [];
     if (email) {
       const contact = this.contacts.get(email);

@@ -25,6 +25,7 @@ const MESSAGES = {
   "copied-form": "Here's the copy. It's closed until you switch it on.",
   "off-web": "It's not on the web.",
   "on-web": "It's on the web once it's sent.",
+  restored: "Everything is back. If you use Turnstile, enter its keys again under Settings.",
   later: "Resend couldn't be reached to let them go. Try again in a minute.",
   left: "They won't get the newsletter any more.",
 };
@@ -70,7 +71,7 @@ function shell(ctx, body) {
       <details class="pop"><summary>${face(person.method)}<span class="label">${titleOf(person)}</span><i class="dot" id="update-dot" hidden></i></summary>
         <div class="menu"><p class="soft">Signed in with ${WAYS[person.method]}${manages && ". Manages everything"}</p><hr>
           ${manages && html`<a href="/manage/window/people" data-window="people">People</a><a href="/manage/window/sign-in" data-window="sign-in">Sign-in settings</a>`}
-          <a href="/manage/window/updates" data-window="updates">Check for updates</a><a href="/manage/window/activity" data-window="activity">Activity</a>${manages && html`<a href="/manage/export">Download everything</a>`}<hr>
+          <a href="/manage/window/updates" data-window="updates">Check for updates</a><a href="/manage/window/activity" data-window="activity">Activity</a>${manages && html`<a href="/manage/export" data-export>Download everything</a>`}<hr>
           ${person.method === "access" ? html`<a href="/cdn-cgi/access/logout">Sign out</a>` : html`<form method="post" action="/manage/logout"><button>Sign out</button></form>`}</div></details></div></div>
   <main>${problemNote(problem)}${body}</main></div>${toast && html`<p class="toast" role="status">${toast}</p>`}<script src="/manage/app.js?v=${VERSION}"></script>`);
 }
@@ -162,7 +163,8 @@ export const activityWindow = (activity, now, tz) => html`<h2>Activity</h2>
 export function websitesPage(ctx, counts) {
   const { websites } = ctx;
   return shell({ ...ctx, title: "Websites" }, html`<div class="head"><h1>Websites</h1>${websites.length < MAX_WEBSITES && html`<a class="button primary" href="/manage/new">Add a website</a>`}</div>
-  <div id="live-websites" data-live>${websites.length === 0 ? html`<div class="card" style="max-width:640px"><p class="name">Add your first website</p><p class="soft">Each one has its own forms, answers, subscribers and newsletters. You can keep as many as you like here, also for other people.</p><p><a class="button primary" href="/manage/new">Add a website</a></p></div>` : html`<div class="cards">${websites.map((one) => {
+  <div id="live-websites" data-live>${websites.length === 0 ? html`<div class="card" style="max-width:640px"><p class="name">Add your first website</p><p class="soft">Each one has its own forms, answers, subscribers and newsletters. You can keep as many as you like here, also for other people.</p><p><a class="button primary" href="/manage/new">Add a website</a></p></div>
+    ${ctx.manages && html`<div class="card gap" style="max-width:640px"><p class="name">Or put a backup back</p><p class="soft">The file you get from "Download everything", from this copy or another one. Nothing in it is sent by itself. Whoever unsubscribed after it was made may be on the list again.</p><div class="drop"><span id="restore-note" role="status">Drop the file here, or click to choose</span><input type="file" id="restore" accept=".json,application/json" aria-label="Choose a backup"></div></div>`}` : html`<div class="cards">${websites.map((one) => {
     const unread = counts.unread[one.id] ?? 0;
     return html`<a class="card tile" href="/manage/w/${one.id}/inbox"><div><span class="name">${one.logo && html`<img src="/picture/${one.logo}" alt="">`}${one.name}</span><p class="soft">${one.domains.join(", ") || "No address yet"}</p></div>
       <div class="stats"><div class="${unread > 0 && "new"}"><b>${unread}</b><span class="soft">unread</span></div><div><b>${counts.forms[one.id] ?? 0}</b><span class="soft">${counts.forms[one.id] === 1 ? "form" : "forms"}</span></div><div><b>${counts.subscribers[one.id] ?? 0}</b><span class="soft">${counts.subscribers[one.id] === 1 ? "subscriber" : "subscribers"}</span></div></div></a>`;

@@ -364,6 +364,85 @@ if (logoDrop) {
   });
 }
 
+// Backups go in pieces, so there's no limit to how big one can be. The websites
+// come last when it's put back: nothing shows until everything is there.
+
+const TABLES = ["forms", "answers", "subscribers", "newsletters", "pictures", "websites"];
+const PIECE_BYTES = 400 * 1024;
+
+document.addEventListener("click", async (event) => {
+  const link = event.target.closest("[data-export]");
+  if (!link) return;
+  event.preventDefault();
+  for (const menu of menus) menu.open = false;
+  say("Putting your backup together. Keep this page open.");
+  try {
+    const parts = [];
+    for (const table of [...TABLES].reverse()) {
+      const rows = [];
+      let after = "";
+      do {
+        const response = await fetch(`${link.getAttribute("href")}/${table}?after=${encodeURIComponent(after)}`, { cache: "no-store" });
+        if (!response.ok) throw new Error();
+        const piece = await response.json();
+        rows.push(...piece.rows.map((row) => JSON.stringify(row)));
+        after = piece.next;
+      } while (after !== null);
+      parts.push(`"${table}":[${rows.join(",")}]`);
+    }
+    const file = make("a", { href: URL.createObjectURL(new Blob([`{${parts.join(",")}}`], { type: "application/json" })), download: `postlight-${new Date().toISOString().slice(0, 10)}.json` });
+    file.click();
+    say("Your backup is in your downloads.");
+  } catch {
+    say("The backup isn't complete, so nothing was saved. Try again.", true);
+  }
+});
+
+const restore = $("restore");
+if (restore) dropBox(restore.parentElement, async (file) => {
+  const note = $("restore-note");
+  const fail = (problem) => {
+    note.textContent = problem;
+    restore.value = "";
+    restore.disabled = false;
+  };
+  restore.disabled = true;
+  let all;
+  try {
+    all = JSON.parse(await file.text());
+  } catch {
+    return fail("This isn't a backup from Postlight.");
+  }
+  if (!Array.isArray(all?.websites) || all.websites.length === 0) return fail("There are no websites in this file.");
+  const pieces = [];
+  for (const table of TABLES) {
+    let rows = [];
+    let bytes = 0;
+    for (const row of all[table] ?? []) {
+      const size = new Blob([JSON.stringify(row)]).size;
+      // Websites stay together, because they're what makes it complete.
+      if (rows.length && bytes + size > PIECE_BYTES && table !== "websites") {
+        pieces.push({ table, rows });
+        rows = [];
+        bytes = 0;
+      }
+      rows.push(row);
+      bytes += size;
+    }
+    if (rows.length) pieces.push({ table, rows });
+  }
+  try {
+    for (const [i, piece] of pieces.entries()) {
+      note.textContent = `Putting it back, ${Math.round((i / pieces.length) * 100)}%. Keep this page open.`;
+      const { problem } = await (await post("/manage/restore", { ...piece, isFirst: i === 0 })).json();
+      if (problem) return fail(problem);
+    }
+  } catch {
+    return fail("The connection was lost. Choose the file again to start over.");
+  }
+  location.assign("/manage?message=restored");
+});
+
 // The live view beside an editor
 
 const frame = $("view");

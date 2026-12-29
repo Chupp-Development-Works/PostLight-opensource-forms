@@ -702,6 +702,102 @@ test("secrets go in and never come out", async () => {
   assert.doesNotMatch(await (await app.request(`/f/${app.form}.json`)).text(), /turnstile-secret/);
 });
 
+// What the page does with the file: websites last, and the first piece says so.
+async function putBack(app, all) {
+  let isFirst = true;
+  for (const table of ["forms", "answers", "subscribers", "newsletters", "pictures", "websites"]) {
+    const { problem } = await (await app.save("/manage/restore", { table, rows: all[table] ?? [], isFirst })).json();
+    if (problem) return problem;
+    isFirst = false;
+  }
+  return null;
+}
+const takeInPieces = async (app) => {
+  const all = {};
+  for (const table of ["websites", "forms", "answers", "subscribers", "newsletters", "pictures"]) {
+    all[table] = [];
+    for (let after = ""; after !== null;) {
+      const piece = await (await app.request(`/manage/export/${table}?after=${after}`)).json();
+      all[table].push(...piece.rows);
+      after = piece.next;
+    }
+  }
+  return all;
+};
+
+test("a backup comes back as it was, and nothing in it is sent", async () => {
+  const from = await (await install()).website({ archive: true, turnstileKey: "site", turnstileSecret: "secret", welcome: WELCOME });
+  from.answers["https://challenges.cloudflare.com"] = () => Response.json({ success: true });
+  const sign = async (email) => { await from.answer({ name: "Ana", email, message: "Größe\n'x'", _subscribe: "1", "cf-turnstile-response": "t" }, { "CF-Connecting-IP": email }); return (await from.subscriber(email)).token; };
+  for (const email of ["ana@x.test", "ben@x.test"]) await from.post(`/confirm/${await sign(email)}`);
+  await from.post(`/unsubscribe/${(await from.subscriber("ben@x.test")).token}`);
+  await sign("cleo@x.test");
+  const body = new FormData();
+  const bytes = crypto.getRandomValues(new Uint8Array(5000));
+  body.set("picture", new File([bytes], "a.png", { type: "image/png" }));
+  const { picture } = await (await from.post("/manage/w/bakery/newsletters/picture", body)).json();
+  const sent = await from.draft({ subject: "Sent", blocks: [{ type: "text", text: "Hi" }, { type: "picture", picture }] });
+  await from.post(`${sent}/send`);
+  const waiting = await from.draft({ subject: "Waiting" });
+  await from.post(`${waiting}/schedule`, { at: "2027-06-01T09:00" });
+  const all = await takeInPieces(from);
+  assert.deepEqual(all, JSON.parse(await (await from.request("/manage/export")).text()));
+  assert.equal(JSON.parse(all.websites[0].data).turnstileSecret, "");
+  assert.match(await putBack(from, all), /websites here already/);
+
+  // With the same Resend account, the list there is still good.
+  const { resend } = from;
+  const app = await install();
+  Object.assign(app.resend, { contacts: resend.contacts, segments: resend.segments });
+  await app.signIn();
+  assert.equal(await putBack(app, all), null);
+  const again = await takeInPieces(app);
+  for (const table of ["forms", "answers", "subscribers", "pictures"]) assert.deepEqual(again[table], all[table], table);
+  assert.equal(again.websites[0].segment, "segment1");
+  assert.deepEqual(again.newsletters.map((one) => [one.subject, one.status, one.send_at > 0]), [["Sent", "sent", true], ["Waiting", "draft", false]]);
+  assert.equal(again.pictures[0].data, bytes.toBase64());
+  await app.minute(Date.parse("2027-06-02"));
+  assert.deepEqual([app.resend.emails.length, app.resend.broadcasts.length], [0, 0]);
+  app.form = from.form;
+  assert.equal((await app.answer({ email: "dan@x.test" })).status, 200); // Turnstile is off until its secret is there.
+
+  // With another account, everyone is added again, but not whoever left there.
+  const other = await install();
+  await other.signIn();
+  other.resend.contacts.set("ana@x.test", { id: "c", email: "ana@x.test", unsubscribed: true, segments: [] });
+  assert.equal(await putBack(other, all), null);
+  assert.deepEqual([(await other.one("SELECT segment FROM websites")).segment, (await other.subscriber("ana@x.test")).sync], ["", 1]);
+  await other.minute();
+  assert.equal((await other.subscriber("ana@x.test")).status, "unsubscribed");
+  assert.equal(other.resend.contacts.get("ana@x.test").unsubscribed, true);
+});
+
+test("a backup that was tampered with is refused, and one from the first version fits", async () => {
+  const from = await (await install()).website();
+  await from.answer({ email: "a@x.test" });
+  await from.draft();
+  const all = await takeInPieces(from);
+  const old = structuredClone(all);
+  for (const one of old.newsletters) delete one.hidden;
+  const site = JSON.parse(old.websites[0].data);
+  delete site.welcome;
+  delete site.archive;
+  old.websites[0].data = JSON.stringify(site);
+
+  const app = await install();
+  await app.signIn();
+  const tampered = (change) => { const copy = structuredClone(all); change(copy); return putBack(app, copy); };
+  assert.match(await tampered((copy) => { copy.pictures = [{ name: "a".repeat(24), website_id: "bakery", type: "text/html", data: "" }]; }), /can't be read/);
+  assert.match(await tampered((copy) => { copy.websites[0].data = "{}}"; }), /can't be read/);
+  assert.match(await tampered((copy) => { copy.websites[0].id = "../x"; }), /can't be read/);
+  assert.match(await tampered((copy) => { copy.answers[0].data = "null"; }), /can't be read/);
+  assert.equal((await app.one("SELECT COUNT(*) AS n FROM websites")).n, 0);
+  assert.equal(await putBack(app, old), null);
+  assert.equal((await app.request("/manage/w/bakery/settings")).status, 200);
+  assert.equal((await app.one("SELECT COUNT(*) AS n FROM answers")).n, 1);
+  assert.equal((await app.save("/manage/restore", { table: "settings", rows: [{}] })).status, 400);
+});
+
 test("one website's addresses don't open another's things, and removing one leaves the rest", async () => {
   const app = await (await install()).website();
   await app.answer({ email: "a@x.test" });

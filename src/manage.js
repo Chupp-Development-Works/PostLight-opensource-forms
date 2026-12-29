@@ -1,4 +1,5 @@
 import { Auth, isProvider, MIN_PASSWORD } from "./auth.js";
+import { PICTURE_TYPES, putPiece, takeAll, takePiece } from "./backup.js";
 import { NAME } from "./brand.js";
 import { answerText, formProblem, isEmail, MAX_BLOCKS, MAX_FORMS, MAX_WEBSITES, readDomains, readForm, slugOf, STARTERS, WEBSITE, websiteProblem } from "./config.js";
 import { draftProblem, readNewsletter, renderNewsletter, sendProblem } from "./email.js";
@@ -21,7 +22,6 @@ import { checkUpdates, setAutoUpdates } from "./updates.js";
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_LOGO_BYTES = 300 * 1024;
 const MAX_PICTURE_BYTES = 1000 * 1024; // A row in the database can hold 2 MB, and text takes a third more than the file.
-const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const FACES = { "access.png": ["image/png", accessLogo], "google.svg": ["image/svg+xml", googleLogo], "discord.svg": ["image/svg+xml", discordLogo] };
 
 const HEADERS = {
@@ -123,7 +123,7 @@ export async function handleManage(request, env, ctx) {
   if (section === "" && !isPost) response = send(pages.websitesPage(view, await countAll(db)));
   else if (section === "new" && !id) response = await newWebsite(route);
   else if (section === "window" && !tab) response = await windows(route, auth, id, request.headers.has("X-Window"));
-  else if (section === "export" && !id && !isPost) response = manages ? await exportAll(route) : send(pages.notAllowedPage(view), 403);
+  else if ((section === "export" && !isPost) || (section === "restore" && !id && data)) response = manages ? await backup(route, id) : send(pages.notAllowedPage(view), 403);
   else if (section === "w") {
     const website = websites.find((one) => one.id === id);
     if (website && !tab) return redirect(`/manage/w/${website.id}/inbox`);
@@ -179,6 +179,19 @@ async function windows({ db, now, isPost, form, view, manages, websites, log }, 
     }
   }
   return show("Sign-in settings", pages.signInWindow(view, { config: auth.config, methods: auth.methods(), hasPassword: auth.password.length >= MIN_PASSWORD, detected: auth.access?.aud }, problem, values), problem ? 400 : 200);
+}
+
+async function backup({ env, db, now, url, isPost, data, log }, table) {
+  if (isPost) {
+    const problem = await putPiece(db, new Resend(env, 50), data);
+    if (!problem && data.table === "websites") await log("Put a backup back");
+    return json(problem ? { problem } : {}, problem ? 400 : 200);
+  }
+  const after = url.searchParams.get("after") ?? "";
+  if (!table || (table === "websites" && !after)) await log("Downloaded everything");
+  if (!table) return download(JSON.stringify(await takeAll(db)), "application/json", `postlight-${new Date(now).toISOString().slice(0, 10)}.json`);
+  const piece = await takePiece(db, table, after);
+  return piece && json(piece);
 }
 
 // Websites
@@ -510,14 +523,4 @@ async function newsletters({ env, db, now, url, isPost, form, data, view, websit
     return redirect(here, after?.status === "draft" ? null : "sending");
   }
   return null;
-}
-
-async function exportAll({ db, now, log }) {
-  const tables = ["websites", "forms", "answers", "subscribers", "newsletters", "pictures"];
-  const results = await db.batch(tables.map((table) => db.prepare(`SELECT * FROM ${table}`)));
-  const all = Object.fromEntries(tables.map((table, i) => [table, results[i].results]));
-  // Secrets only go in, never out.
-  for (const website of all.websites) website.data = JSON.stringify({ ...JSON.parse(website.data), turnstileSecret: "" });
-  await log("Downloaded everything");
-  return download(JSON.stringify(all), "application/json", `postlight-${new Date(now).toISOString().slice(0, 10)}.json`);
 }
