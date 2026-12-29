@@ -742,6 +742,33 @@ test("Google lets in only people on the list, and roles hold", async () => {
   assert.equal((await app.request("/manage/w/bakery/inbox", { cookies })).status, 401); // Signed out right away.
 });
 
+test("each block of the settings changes only its own part", async () => {
+  const app = await (await install()).website({ turnstileKey: "site", turnstileSecret: "kept", webhook: "https://hook.test/x" });
+  const site = async () => JSON.parse((await app.one("SELECT data FROM websites WHERE id = 'bakery'")).data);
+  const before = await site();
+  const save = (block, body, headers = {}) => app.post(`/manage/w/bakery/settings/${block}`, { do: "save", ...body }, { headers: { "X-Window": "1", ...headers } });
+  const changed = async () => { const now = await site(); return Object.keys(now).filter((key) => JSON.stringify(now[key]) !== JSON.stringify(before[key])); };
+
+  assert.deepEqual(await (await save("keep", { "keep-inbox": "0", "keep-done": "90", "keep-archive": "0" })).json(), { done: "Saved." });
+  assert.deepEqual(await changed(), ["keepDays"]);
+  await save("welcome", { "welcome-on": "1", "welcome-subject": "Hi", "welcome-text": "Hello" });
+  await save("spam", { turnstileKey: "site2", turnstileSecret: "" }); // Left empty, so the secret stays.
+  assert.deepEqual((await changed()).sort(), ["keepDays", "turnstileKey", "welcome"]);
+  assert.equal((await site()).turnstileSecret, "kept");
+
+  // What's wrong shows in the window, with what was typed, and nothing is saved.
+  const wrong = await save("newsletters", { senderEmail: "not an address", address: "New street 5" });
+  assert.equal(wrong.status, 400);
+  assert.match(await wrong.text(), /Check the address newsletters come from.*New street 5/s);
+  assert.equal((await site()).address, "PO Box 1");
+
+  // Without a script, a block is a page of its own.
+  assert.match(await (await app.request("/manage/w/bakery/settings/spam")).text(), /<nav aria-label="Manage">.*name="turnstileKey"/s);
+  assert.equal((await app.post("/manage/w/bakery/settings/archive", { do: "save", archive: "1" })).headers.get("Location"), "/manage/w/bakery/settings?message=saved");
+  assert.equal((await app.request("/manage/w/bakery/settings/nonsense")).status, 404);
+  assert.match(await (await app.request("/manage/w/bakery/settings")).text(), /Done after 90 days/);
+});
+
 test("secrets go in and never come out", async () => {
   const app = await (await install()).website({ turnstileKey: "site", turnstileSecret: "turnstile-secret" });
   assert.doesNotMatch(await (await app.request("/manage/w/bakery/settings")).text(), /turnstile-secret|re_test/);

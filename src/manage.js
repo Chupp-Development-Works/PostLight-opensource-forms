@@ -9,6 +9,7 @@ import appJs from "./manage.client.js";
 import { forward } from "./notify.js";
 import { mailProblem, Resend, senderOf, setupProblem } from "./resend.js";
 import { deliver, readRow, startSending } from "./send.js";
+import { SETTINGS, settingsPage, settingsWindow } from "./settings-pages.js";
 import {
   AREAS, countAll, ensureSchema, findAnswers, findSubscribers, forgetTries, loadForm, loadForms, loadVersion, loadWebsites, logActivity, mayTry, newCode, newToken, removeWebsite, saveForm, savePicture, saveWebsite,
 } from "./store.js";
@@ -118,12 +119,13 @@ export async function handleManage(request, env, ctx) {
   const manages = auth.manages(person);
   const who = person.email || (person.method === "password" ? "" : "Cloudflare login");
   const view = { origin: url.origin, person, manages, websites, now, message: url.searchParams.get("message"), hasResend: Boolean(env.RESEND_API_KEY) };
-  const route = { env, ctx, db, now, url, isPost, form, data, view, who, manages, websites, item, action, log: (what) => logActivity(db, now, who, what) };
+  const isInside = request.headers.has("X-Window"); // Asked for by a window on the page.
+  const route = { env, ctx, db, now, url, isPost, isInside, form, data, view, who, manages, websites, item, action, log: (what) => logActivity(db, now, who, what) };
 
   let response = null;
   if (section === "" && !isPost) response = send(pages.websitesPage(view, await countAll(db)));
   else if (section === "new" && !id) response = await newWebsite(route);
-  else if (section === "window" && !tab) response = await windows(route, auth, id, request.headers.has("X-Window"));
+  else if (section === "window" && !tab) response = await windows(route, auth, id);
   else if ((section === "export" && !isPost) || (section === "restore" && !id && data)) response = manages ? await backup(route, id) : send(pages.notAllowedPage(view), 403);
   else if (section === "w") {
     const website = websites.find((one) => one.id === id);
@@ -140,7 +142,7 @@ export async function handleManage(request, env, ctx) {
 const SECTIONS = { inbox, forms, subscribers, newsletters, settings };
 
 // The windows behind the account menu. Without a script they're ordinary pages.
-async function windows({ db, now, isPost, form, view, manages, websites, log }, auth, name, isInside) {
+async function windows({ db, now, isPost, isInside, form, view, manages, websites, log }, auth, name) {
   const show = (title, body, status = 200) => (isInside ? new Response(body.text, { status, headers: HEADERS }) : send(pages.windowPage(view, title, body), status));
   if (name === "updates") {
     if (isPost && form) await setAutoUpdates(db, form.has("auto"));
@@ -211,50 +213,59 @@ async function newWebsite({ db, now, isPost, form, view, websites, log }) {
   return redirect(`/manage/w/${id}/forms/new`, "added");
 }
 
+// What each block of the settings changes.
+const CHANGES = {
+  website: (form) => ({ name: text(form, "name"), domains: readDomains(text(form, "domains")), timezone: text(form, "timezone") }),
+  look: (form) => ({ accent: text(form, "accent") }), // The logo is a file, and handled apart.
+  answers: (form) => ({ emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook") }),
+  newsletters: (form) => ({ senderName: text(form, "senderName"), senderEmail: text(form, "senderEmail"), replyTo: text(form, "replyTo"), address: text(form, "address") }),
+  welcome: (form) => ({ welcome: { on: form.has("welcome-on"), subject: text(form, "welcome-subject").slice(0, 200).replace(/\s+/g, " "), text: text(form, "welcome-text").slice(0, 5000) } }),
+  archive: (form) => ({ archive: form.has("archive") }),
+  spam: (form, website) => {
+    const turnstileKey = text(form, "turnstileKey");
+    return { turnstileKey, turnstileSecret: turnstileKey ? text(form, "turnstileSecret") || website.turnstileSecret : "" };
+  },
+  keep: (form) => ({ keepDays: Object.fromEntries(["inbox", "done", "archive"].map((area) => [area, Number(text(form, `keep-${area}`))])) }),
+};
+
 async function settings(route) {
-  const { env, db, now, url, isPost, form, view, manages, website, base, item, log } = route;
+  const { env, db, now, url, isPost, isInside, form, view, manages, website, base, item, action, log } = route;
+  if (!item) return isPost ? null : send(settingsPage(view, setupProblem(env, website)));
+  const show = (section, site, more = {}, status = 200) => {
+    const body = settingsWindow(view, section, site, more);
+    return isInside ? new Response(body.text, { status, headers: HEADERS }) : send(pages.windowPage({ ...view, tab: "settings" }, SETTINGS[section].title, body), status);
+  };
+  const done = (message) => (isInside ? json({ done: pages.MESSAGES[message] }) : redirect(base, message));
   if (item === "remove" && isPost) {
-    if (!manages) return send(pages.notAllowedPage(view), 403);
-    if (text(form, "sure") !== website.name) return send(pages.settingsPage({ ...view, problem: `To remove it, type its name exactly: ${website.name}` }, website), 400);
+    if (!manages) return isInside ? json({ problem: "Only people who manage everything can do that." }, 403) : send(pages.notAllowedPage(view), 403);
+    if (text(form, "sure") !== website.name) return show("website", website, { problem: `To remove it, type its name exactly: ${website.name}` }, 400);
     await removeWebsite(db, website.id);
     await log(`Removed the website ${website.name}`);
-    return redirect("/manage", "removed");
+    return isInside ? json({ to: "/manage?message=removed" }) : redirect("/manage", "removed");
   }
-  if (item) return null;
-  if (!isPost) return send(pages.settingsPage(view, website));
+  if (action || !Object.hasOwn(CHANGES, item)) return null;
+  if (!isPost) return show(item, website);
 
-  const picture = await readPicture(form.get("logo"), MAX_LOGO_BYTES);
-  const turnstileKey = text(form, "turnstileKey");
-  const next = {
-    ...website,
-    name: text(form, "name"), domains: readDomains(text(form, "domains")), timezone: text(form, "timezone"), accent: text(form, "accent"),
-    emailTo: text(form, "emailTo"), emailFrom: text(form, "emailFrom"), webhook: text(form, "webhook"),
-    turnstileKey, turnstileSecret: turnstileKey ? text(form, "turnstileSecret") || website.turnstileSecret : "",
-    senderName: text(form, "senderName"), senderEmail: text(form, "senderEmail"), replyTo: text(form, "replyTo"), address: text(form, "address"),
-    welcome: { on: form.has("welcome-on"), subject: text(form, "welcome-subject").slice(0, 200).replace(/\s+/g, " "), text: text(form, "welcome-text").slice(0, 5000) },
-    archive: form.has("archive"),
-    keepDays: Object.fromEntries(["inbox", "done", "archive"].map((area) => [area, Number(text(form, `keep-${area}`))])),
-  };
+  const next = { ...website, ...CHANGES[item](form, website) };
+  const picture = item === "look" ? await readPicture(form.get("logo"), MAX_LOGO_BYTES) : {};
   const testTo = text(form, "testTo");
   const problem = picture.problem ?? websiteProblem(next.name, next);
-  // Never sends the secret back to the page.
-  if (problem) return send(pages.settingsPage({ ...view, problem }, next, { sentTo: testTo }), 400);
+  if (problem) return show(item, next, { problem, sentTo: testTo }, 400);
 
   if (picture.bytes) next.logo = await savePicture(db, website.id, picture);
   else if (form.has("removeLogo")) next.logo = "";
   if (next.logo !== website.logo && website.logo) await db.prepare("DELETE FROM pictures WHERE name = ?").bind(website.logo).run();
   await saveWebsite(db, next);
   await stopWaiting(db); // Whatever Resend didn't like may be fixed now.
-  await log(`Changed the settings of ${next.name}`);
+  await log(`Changed the settings of ${next.name}: ${SETTINGS[item].title}`);
 
   const job = text(form, "do");
-  if (!["test", "test-newsletter", "test-welcome"].includes(job)) return redirect(base, "saved");
-  const saved = { ...view, website: next, websites: view.websites.map((one) => (one.id === next.id ? next : one)) };
-  const fail = (why, status = 400) => send(pages.settingsPage({ ...saved, problem: why }, next, { sentTo: testTo }), status);
+  if (!["test", "test-newsletter", "test-welcome"].includes(job)) return done("saved");
+  const fail = (why, status = 400) => show(item, next, { problem: why, sentTo: testTo }, status);
   if (job === "test") {
     if (!next.emailTo && !next.webhook) return fail("Saved. Add an email address or a webhook to send a test.");
     const failed = await forward(env, next, { code: newCode(), formName: "Test", formId: "test", at: now, email: "", page: "", isTest: true, answers: [{ id: "message", label: "Message", type: "textarea", value: `This is a test from ${NAME}. Sending answers on works.` }] }, url.origin);
-    return failed.length ? fail(`Saved, but the test failed. ${failed.join(" ")}`, 502) : redirect(base, "sent");
+    return failed.length ? fail(`Saved, but the test failed. ${failed.join(" ")}`, 502) : done("sent");
   }
   const setup = setupProblem(env, next);
   if (setup) return fail(`Saved. ${setup}`);
@@ -263,10 +274,10 @@ async function settings(route) {
     if (!next.welcome.on) return fail("Saved. Switch the welcome email on to test it.");
     const { headers, ...email } = welcomeEmail(next, { origin: url.origin, name: "", leave: `${url.origin}/unsubscribe/preview` });
     const { ok, problem: why } = await new Resend(env).call("POST", "/emails", { ...email, to: [testTo], subject: `Test: ${email.subject}` });
-    return ok ? redirect(base, "sent") : fail(`Saved, but the test failed. ${why}`, 502);
+    return ok ? done("sent") : fail(`Saved, but the test failed. ${why}`, 502);
   }
   const failed = await sendTest(new Resend(env), next, { subject: "Newsletters are working", preview: "", blocks: [{ type: "heading", text: "Newsletters are working" }, { type: "text", text: `This is a test from ${next.name}. Your newsletters will look like this one.` }] }, testTo, url.origin);
-  return failed ? fail(`Saved, but the test failed. ${failed}`, 502) : redirect(base, "sent");
+  return failed ? fail(`Saved, but the test failed. ${failed}`, 502) : done("sent");
 }
 
 // Returns what went wrong, or null.
@@ -280,15 +291,16 @@ async function sendTest(resend, website, newsletter, to, origin) {
 
 async function inbox({ db, now, url, isPost, form, view, website, base, item, action, log }) {
   if (action) return null;
-  if (!item) {
-    if (isPost) return null;
-    const query = url.searchParams;
+  const query = url.searchParams;
+  const list = async (answer = null) => {
+    const own = answer ? Object.keys(AREAS).find((area) => AREAS[area] === answer.done) : "inbox";
     const filters = {
-      area: Object.hasOwn(AREAS, query.get("in") ?? "") ? query.get("in") : "inbox",
+      area: Object.hasOwn(AREAS, query.get("in") ?? "") ? query.get("in") : own,
       search: (query.get("q") ?? "").trim().slice(0, 100), form: query.get("form") ?? "", unread: query.has("unread"), before: Number(query.get("before")) || 0,
     };
-    return send(pages.inboxPage(view, await loadForms(db, website.id), filters, await findAnswers(db, website.id, filters)));
-  }
+    return send(pages.inboxPage(view, await loadForms(db, website.id), filters, await findAnswers(db, website.id, filters), answer));
+  };
+  if (!item) return isPost ? null : list();
   if (item === "export" && !isPost) {
     const form = await loadForm(db, url.searchParams.get("form") ?? "");
     if (form && form.websiteId !== website.id) return null;
@@ -308,7 +320,7 @@ async function inbox({ db, now, url, isPost, form, view, website, base, item, ac
       await db.prepare("UPDATE answers SET seen = 1 WHERE id = ?").bind(answer.id).run();
       if (answer.done === AREAS.inbox) view.unread--;
     }
-    return send(pages.answerPage(view, answer, Object.keys(AREAS).find((area) => AREAS[area] === answer.done)));
+    return list(answer);
   }
   const job = text(form, "do");
   const from = text(form, "from");

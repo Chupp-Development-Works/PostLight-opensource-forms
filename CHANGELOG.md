@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.0
+
+- Settings are eight blocks. Each shows what's set, opens on its own and saves on its own, so there's no long page to scroll.
+- The form editor shows one part at a time, and each field is a row that opens when you select it.
+- Answers open next to the inbox.
+- Pages use the full width of the screen, with forms and newsletters as blocks.
+
 ## 0.2.1
 
 - The bare address goes straight to the manager, with no page in between.

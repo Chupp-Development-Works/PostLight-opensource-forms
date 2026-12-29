@@ -56,20 +56,29 @@ if (firstToast) {
   fade(firstToast);
 }
 
-// The windows behind the account menu. Their content comes from the server, and
-// so does the answer to every form in them.
+// Windows, for the account menu and the settings. Their content comes from the
+// server, and so does the answer to every form in them.
 
 let openWindow = null;
-async function loadWindow(name, body) {
+let opener = null; // What was clicked to open it, and gets the focus back.
+let isWindowDirty = false;
+const mayClose = () => !isWindowDirty || confirm("Close without saving your changes?");
+
+async function loadWindow(name, body, address = name.startsWith("/") ? name : `/manage/window/${name}`) {
   let response;
   try {
-    response = await fetch(`/manage/window/${name}`, { method: body ? "POST" : "GET", body, headers: { "X-Window": "1" }, cache: "no-store" });
+    response = await fetch(address, { method: body ? "POST" : "GET", body, headers: { "X-Window": "1" }, cache: "no-store" });
   } catch {
     return say("Couldn't reach the server. Check your connection.", true);
   }
   if (response.headers.get("Content-Type")?.includes("json")) {
-    const { problem, done } = await response.json();
-    if (done) openWindow?.close();
+    const { problem, done, to } = await response.json();
+    if (to) return location.assign(to);
+    if (done) {
+      openWindow?.close();
+      await update(true).catch(() => {}); // The next check in a few seconds gets it too.
+      document.querySelector(`main [data-window="${CSS.escape(name)}"]`)?.focus();
+    }
     return say(problem ?? done, Boolean(problem));
   }
   const text = await response.text();
@@ -79,18 +88,24 @@ async function loadWindow(name, body) {
     openWindow.addEventListener("mousedown", (event) => {
       const box = openWindow.getBoundingClientRect();
       const isInside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-      if (event.target === openWindow && !isInside) openWindow.close();
+      if (event.target === openWindow && !isInside && mayClose()) openWindow.close();
     });
+    openWindow.addEventListener("cancel", (event) => { if (event.target === openWindow && !mayClose()) event.preventDefault(); });
+    openWindow.addEventListener("input", () => { isWindowDirty = true; });
     openWindow.addEventListener("close", () => {
       openWindow.remove();
       openWindow = null;
-      document.querySelector(".side-end .pop summary").focus();
+      isWindowDirty = false;
+      (opener?.closest(".side") ? document.querySelector(".side-end .pop summary") : opener)?.focus();
     });
     document.body.append(openWindow);
     openWindow.showModal();
   }
   openWindow.dataset.name = name;
   openWindow.innerHTML = text; // Built and escaped by the server.
+  isWindowDirty = Boolean(body); // Sent back with a problem, so it still isn't saved.
+  dressDrops(openWindow);
+  buildPickers();
   openWindow.querySelector(".note.bad")?.scrollIntoView({ block: "nearest" });
 }
 document.addEventListener("click", (event) => {
@@ -98,9 +113,10 @@ document.addEventListener("click", (event) => {
   if (button && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     for (const menu of menus) menu.open = false;
+    if (!openWindow) opener = button;
     loadWindow(button.dataset.window);
   }
-  if (event.target.closest("[data-close]")) openWindow?.close();
+  if (event.target.closest("[data-close]") && mayClose()) openWindow?.close();
   const fill = event.target.closest("[data-fill]");
   if (fill) {
     $(fill.dataset.fill).value = fill.dataset.value;
@@ -111,7 +127,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("submit", (event) => {
   if (event.defaultPrevented || !openWindow?.contains(event.target)) return;
   event.preventDefault();
-  loadWindow(openWindow.dataset.name, new FormData(event.target, event.submitter));
+  loadWindow(openWindow.dataset.name, new FormData(event.target, event.submitter), event.target.action);
 });
 document.addEventListener("change", (event) => {
   if (event.target.matches("[data-submit], .window[data-name=updates] .switch input")) event.target.form.requestSubmit();
@@ -269,7 +285,7 @@ const lastHtml = new Map([...regions()].map((region) => [region.id, region.inner
 let version = null;
 let asking = false;
 
-async function update() {
+async function update(isForced = false) {
   const address = location.href;
   const response = await fetch(address, { cache: "no-store" });
   const next = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -279,7 +295,7 @@ async function update() {
     const fresh = next.getElementById(region.id);
     if (!fresh || fresh.innerHTML === lastHtml.get(region.id)) continue;
     // Replacing a button under a click, or one reached by keyboard, would lose it.
-    if (region.matches(":active") || region.contains(document.activeElement)) {
+    if (!isForced && (region.matches(":active") || region.contains(document.activeElement))) {
       skipped = true;
       continue;
     }
@@ -334,12 +350,9 @@ if (filters) {
 const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
 for (const input of document.querySelectorAll("[data-my-timezone]")) input.value = mine ?? "";
 
-const guarded = document.querySelector("form[data-guard]");
 let isDirty = false;
-guarded?.addEventListener("input", () => { isDirty = true; });
-guarded?.addEventListener("submit", () => { isDirty = false; });
 addEventListener("beforeunload", (event) => {
-  if (isDirty) event.preventDefault();
+  if (isDirty || isWindowDirty) event.preventDefault();
 });
 
 // A box to drop a picture on. The file input covers all of it, so the browser
@@ -350,21 +363,23 @@ function dropBox(drop, onFile) {
   for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("over"));
   input.addEventListener("change", () => input.files[0] && onFile(input.files[0], input));
 }
-const logoDrop = document.querySelector("[data-drop]");
-if (logoDrop) {
-  const name = logoDrop.querySelector("[data-drop-name]");
-  dropBox(logoDrop, (file, input) => {
-    const problem = !input.accept.split(",").includes(file.type) ? "That isn't a PNG, JPEG, WebP or GIF." : file.size > 300 * 1024 ? "That file is over 300 KB. Try a smaller one." : "";
-    if (problem) input.value = "";
-    else {
-      const image = logoDrop.querySelector("img");
-      image.src = URL.createObjectURL(file);
-      image.hidden = false;
-      if (input.form.elements.removeLogo) input.form.elements.removeLogo.checked = false;
-    }
-    name.textContent = problem || `${file.name}, ready to save`;
-  });
+function dressDrops(root) {
+  for (const drop of root.querySelectorAll("[data-drop]")) {
+    const name = drop.querySelector("[data-drop-name]");
+    const image = drop.querySelector("img"); // Only for a logo.
+    dropBox(drop, (file, input) => {
+      const problem = !image ? "" : !input.accept.split(",").includes(file.type) ? "That isn't a PNG, JPEG, WebP or GIF." : file.size > 300 * 1024 ? "That file is over 300 KB. Try a smaller one." : "";
+      if (problem) input.value = "";
+      else if (image) {
+        image.src = URL.createObjectURL(file);
+        image.hidden = false;
+        if (input.form.elements.removeLogo) input.form.elements.removeLogo.checked = false;
+      }
+      name.textContent = problem || `${file.name}, ready to ${image ? "save" : "add"}`;
+    });
+  }
 }
+dressDrops(document);
 
 // Backups go in pieces, so there's no limit to how big one can be. The websites
 // come last when it's put back: nothing shows until everything is there.
@@ -634,6 +649,30 @@ function check(item, key, label, changed) {
   });
   return make("label", { class: "choice" }, box, make("span", {}, label));
 }
+// A small picture for each kind of field and block.
+const PICTURES = {
+  name: "M8 7.500A2.500 2.500 0 1 0 8 2.500a2.500 2.500 0 0 0 0 5zM3 13.500c.400-2.600 2.300-4 5-4s4.600 1.400 5 4",
+  email: "M2 3.500h12v9H2zM2.200 4 8 8.700 13.800 4",
+  text: "M3 5.500h10M3 9.500h6",
+  textarea: "M3 3.500h10M3 6.500h10M3 9.500h10M3 12.500h6",
+  tel: "M4.300 2.500H6l1.200 3-1.500 1.100a7 7 0 0 0 3.700 3.700l1.100-1.500 3 1.200v1.700c0 1-.700 1.800-1.700 1.800A9.300 9.300 0 0 1 2.500 4.200c0-1 .800-1.700 1.800-1.700z",
+  url: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM2 8h12M8 2c1.800 2 2.500 4 2.500 6S9.800 12 8 14c-1.800-2-2.500-4-2.500-6S6.200 4 8 2z",
+  number: "M6.500 2.500l-1.500 11M11 2.500l-1.500 11M3 6h10.500M2.500 10H13",
+  date: "M2.500 4h11v9.500h-11zM2.500 7h11M5.500 2v3M10.500 2v3",
+  select: "M2.500 4h11v8h-11zM6 7.200l2 2 2-2",
+  radio: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 9.300a1.300 1.300 0 1 0 0-2.600 1.300 1.300 0 0 0 0 2.600z",
+  checks: "M2 4.500l1.200 1.200L5.500 3M8 4.500h6M2 11l1.200 1.200L5.500 9.500M8 11h6",
+  check: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM5.300 8.200l1.900 1.900 3.600-3.900",
+  heading: "M4 3v10M12 3v10M4 8h8",
+  picture: "M2 3h12v10H2zM2 11l3.500-3.500L9 11l2-2 3 3M10.500 6v0",
+  button: "M2 5h12v6H2zM5.500 8h5",
+  line: "M2 8h12",
+};
+const palette = (types, add) => Object.entries(types).map(([type, label]) => {
+  const button = make("button", { type: "button", onclick: () => add(type) }, make("span", {}, label));
+  button.insertAdjacentHTML("afterbegin", svg(PICTURES[type]));
+  return button;
+});
 const removeButton = (label, onclick) => make("button", { type: "button", class: "small danger push", "aria-label": `Remove ${label}`, onclick }, "Remove");
 
 // The form editor
@@ -672,24 +711,54 @@ if (formRoot) {
     })));
     place.replaceChildren(make("div", { class: "field" }, make("label", { for: id }, "Show it when"), question), answers ?? "");
   }
-  const drawWhens = () => { for (const field of form.fields) drawWhen(field); };
-
+  // Each field is one row, and the one you're working on is open below it.
+  let opened = null;
+  const rowOf = (field) => list.children[form.fields.indexOf(field)];
+  const open = (field) => {
+    opened = field;
+    drawAll();
+  };
   function drawField(field) {
-    const kind = make("select", { "aria-label": "Kind of field" }, ...Object.entries(types).map(([value, label]) => make("option", { value, selected: value === field.type }, label)));
+    const isOpen = field === opened;
+    const name = make("span", { class: "name" });
+    const about = make("span", { class: "tags" });
+    // What the row says, without opening it.
+    const describe = () => {
+      name.textContent = field.label || "No label yet";
+      about.replaceChildren(make("span", {}, types[field.type]), ...[field.required && "Required", field.half && "Half width", field.when && "Sometimes"].filter(Boolean).map((tag) => make("i", {}, tag)));
+    };
+    describe();
+    const change = () => {
+      describe();
+      changed();
+    };
+    const row = make("button", { type: "button", class: "field-row", "aria-expanded": String(isOpen), onclick: () => {
+      open(isOpen ? null : field);
+      rowOf(field).querySelector(".field-row").focus();
+    } }, name, about);
+    row.insertAdjacentHTML("afterbegin", svg(PICTURES[field.type]));
+    row.insertAdjacentHTML("beforeend", svg("M4.500 6.500 8 10l3.500-3.500"));
+    const remove = make("button", { type: "button", class: "icon quiet", "aria-label": `Remove ${field.label || "this field"}`, title: "Remove", onclick: () => {
+      form.fields.splice(form.fields.indexOf(field), 1);
+      changed();
+      drawAll();
+    } });
+    remove.innerHTML = svg("M4 4l8 8M12 4l-8 8");
+    const block = make("div", { class: `block field${isOpen ? " open" : ""}` }, make("div", { class: "block-head" }, grip(field.label || "this field"), row, remove));
+    if (!isOpen) return block;
+
+    const kindId = `in-${++ids}`;
+    const kind = make("select", { id: kindId }, ...Object.entries(types).map(([value, label]) => make("option", { value, selected: value === field.type }, label)));
     kind.addEventListener("change", () => {
       field.type = kind.value;
       if (hasOptions(field.type)) field.options ??= ["First choice", "Second choice"];
       changed();
-      block.replaceWith(drawField(field));
-      drawWhens();
+      open(field);
+      rowOf(field).querySelector("select").focus();
     });
-    const block = make("div", { class: "block" },
-      make("div", { class: "block-head" }, grip(field.label || "this field"), make("span", { class: "kind" }, kind), removeButton(field.label || "this field", () => {
-        form.fields.splice(form.fields.indexOf(field), 1);
-        changed();
-        drawAll();
-      })),
-      input(field, "label", field.type === "check" ? "Text next to the checkbox" : "Label", () => { changed(); drawWhens(); }, { maxlength: "200" }));
+    const body = make("div", { class: "block-body" }, make("div", { class: "two" },
+      input(field, "label", field.type === "check" ? "Text next to the checkbox" : "Label", change, { maxlength: "200" }),
+      make("div", { class: "field" }, make("label", { for: kindId }, "Kind"), kind)));
     if (hasOptions(field.type)) {
       const id = `in-${++ids}`;
       const box = make("textarea", { id, rows: String(Math.max(3, field.options.length + 1)) });
@@ -703,30 +772,29 @@ if (formRoot) {
           if (when?.field === field.id) when.is = when.is.flatMap((one) => (field.options.includes(one) ? one : isReworded ? field.options[before.indexOf(one)] ?? [] : []));
         }
         changed();
-        drawWhens();
       });
-      block.append(make("div", { class: "field" }, make("label", { for: id }, "Choices, one on each line"), box));
+      body.append(make("div", { class: "field" }, make("label", { for: id }, "Choices, one on each line"), box));
     }
     const state = { isOn: Boolean(field.when) };
+    const place = make("div", { class: "only-if" });
+    whens.set(field, place);
     const sometimes = check(state, "isOn", "Only show it sometimes", () => {
       if (state.isOn) field.when = { field: "", is: [] };
       else delete field.when;
-      changed();
+      change();
       drawWhen(field);
     });
-    block.append(make("div", { class: "checks" }, check(field, "required", "Has to be filled in", changed), check(field, "half", "Half width", changed), sometimes));
-    const place = make("div", { class: "only-if" });
-    whens.set(field, place);
-    block.append(place);
-    const more = make("details", { class: "more", open: Boolean(field.help || field.placeholder) }, make("summary", {}, "More"), input(field, "help", "Hint below the field", changed, { maxlength: "300" }));
-    if (!hasOptions(field.type) && !["check", "date"].includes(field.type)) more.append(input(field, "placeholder", "Example inside the empty field", changed, { maxlength: "120" }));
-    block.append(more);
+    body.append(make("div", { class: "checks" }, check(field, "required", "Has to be filled in", change), check(field, "half", "Half width", change), sometimes), place);
+    const more = make("div", { class: "two gap" }, input(field, "help", "Hint below it (optional)", changed, { maxlength: "300" }));
+    if (!hasOptions(field.type) && !["check", "date"].includes(field.type)) more.append(input(field, "placeholder", "Example inside it (optional)", changed, { maxlength: "120" }));
+    body.append(more);
+    block.append(body);
     return block;
   }
   function drawAll() {
     whens.clear();
     list.replaceChildren(...form.fields.map(drawField));
-    drawWhens();
+    if (opened) drawWhen(opened);
     for (const button of $("add-field").children) button.disabled = form.fields.length >= maxFields;
   }
   sortable(list, (from, to) => {
@@ -740,14 +808,41 @@ if (formRoot) {
     return id;
   };
   const LABELS = { name: "Name", email: "Email", tel: "Phone", url: "Website", textarea: "Message", check: "I agree" };
-  $("add-field").append(...Object.entries(types).map(([type, label]) => make("button", { type: "button", class: "small", onclick: () => {
-    form.fields.push({ id: newId(type), type, label: LABELS[type] ?? "", required: false, ...(hasOptions(type) && { options: ["First choice", "Second choice"] }) });
+  $("add-field").append(...palette(types, (type) => {
+    const field = { id: newId(type), type, label: LABELS[type] ?? "", required: false, ...(hasOptions(type) && { options: ["First choice", "Second choice"] }) };
+    form.fields.push(field);
     changed();
-    drawAll();
-    const input = list.lastElementChild.querySelector("input");
+    open(field);
+    const input = rowOf(field).querySelector("input");
     input.focus();
     input.select();
-  } }, label)));
+    rowOf(field).scrollIntoView({ block: "nearest" });
+  }));
+
+  // The parts of the form. The address remembers which one is open.
+  const tabs = [...formRoot.querySelectorAll("[role=tab]")];
+  const showPart = (tab) => {
+    for (const one of tabs) {
+      one.setAttribute("aria-selected", String(one === tab));
+      one.tabIndex = one === tab ? 0 : -1;
+      $(one.getAttribute("aria-controls")).hidden = one !== tab;
+    }
+  };
+  for (const [i, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => {
+      showPart(tab);
+      history.replaceState(null, "", `#${tab.id.slice(4)}`);
+    });
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  }
+  const asked = tabs.find((tab) => tab.id === `tab-${location.hash.slice(1)}`);
+  if (asked) showPart(asked);
 
   const follow = (box, item, key) => {
     box.value = item[key];
@@ -900,12 +995,12 @@ if (newsRoot) {
     changed();
     drawAll();
   });
-  $("add-block").append(...Object.entries(news.kinds).map(([type, label]) => make("button", { type: "button", class: "small", onclick: () => {
+  $("add-block").append(...palette(news.kinds, (type) => {
     news.blocks.push({ type, ...(type !== "line" && type !== "picture" && { text: "" }), ...(["picture", "button"].includes(type) && { link: "" }), ...(type === "picture" && { picture: "", alt: "" }) });
     changed();
     drawAll();
     list.lastElementChild.querySelector("input:not([type=file]), textarea")?.focus();
-  } }, label)));
+  }));
   for (const key of ["subject", "preview"]) {
     const box = $(`news-${key}`);
     box.value = news[key];

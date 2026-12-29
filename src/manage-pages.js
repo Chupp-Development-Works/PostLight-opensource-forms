@@ -1,15 +1,15 @@
 import { MIN_PASSWORD, WAYS } from "./auth.js";
 import { HOME, ICON_URL, NAME, TAB_ICON_URL, VERSION } from "./brand.js";
-import { answerText, FIELD_TYPES, FORM, KEEP_DAYS, MAX_FIELDS, MAX_FORMS, MAX_WEBSITES, SPAM_DAYS, STARTERS } from "./config.js";
+import { answerText, FIELD_TYPES, FORM, MAX_FIELDS, MAX_FORMS, MAX_WEBSITES, SPAM_DAYS, STARTERS } from "./config.js";
 import { BLOCKS } from "./email.js";
 import { plainHtml, scriptTag } from "./form-view.js";
 import { html, raw } from "./html.js";
 import { CSS } from "./manage-style.js";
-import { DAY_MS } from "./store.js";
+import { AREAS, DAY_MS } from "./store.js";
 import { MAX_IMPORT, STATUS } from "./subscribers.js";
 import { dayOf, formatTime } from "./time.js";
 
-const MESSAGES = {
+export const MESSAGES = {
   saved: "Saved.",
   removed: "Removed.",
   added: "Website added. Now make its first form.",
@@ -42,16 +42,21 @@ const TABS = [
   ["settings", "Settings", "M2 4.500h5M11 4.500h3M2 11.500h3M9 11.500h5M9 6.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 13.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"],
 ];
 const GRID = "M2.500 2.500h4v4h-4zM9.500 2.500h4v4h-4zM2.500 9.500h4v4h-4zM9.500 9.500h4v4h-4z";
-const icon = (d) => html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+export const icon = (d) => html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 const ARROW = html`<svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.500 6.500 8 10l3.500-3.500"/></svg>`;
 
-const problemNote = (problem) => problem && html`<p class="note bad" role="alert">${problem}</p>`;
-const checkbox = (name, checked, label) => html`<label class="choice"><input type="checkbox" name="${name}" value="1"${checked && html` checked`}><span>${label}</span></label>`;
-const toggle = (name, checked, label) => html`<label class="switch"><input type="checkbox" name="${name}" value="1"${checked && html` checked`}><i></i>${label}</label>`;
-const copyBox = (code) => html`<div class="snippet"><code>${code}</code><button type="button" class="small" data-copy>Copy</button></div>`;
+export const problemNote = (problem) => problem && html`<p class="note bad" role="alert">${problem}</p>`;
+export const checkbox = (name, checked, label) => html`<label class="choice"><input type="checkbox" name="${name}" value="1"${checked && html` checked`}><span>${label}</span></label>`;
+export const toggle = (name, checked, label) => html`<label class="switch"><input type="checkbox" name="${name}" value="1"${checked && html` checked`}><i></i>${label}</label>`;
+export const copyBox = (code) => html`<div class="snippet"><code>${code}</code><button type="button" class="small" data-copy>Copy</button></div>`;
 const removeBox = (summary, warning, action) => html`<details class="remove"><summary>${summary}</summary>
   <p>${warning}</p><form method="post" action="${action}"><button class="danger">${summary}</button></form></details>`;
-const MARKS = html`<p class="hint"><code>{{name|there}}</code> becomes their first name. <code>**bold**</code> and <code>[link](https://...)</code> work too.</p>`;
+export const MARKS = html`<p class="hint"><code>{{name|there}}</code> becomes their first name. <code>**bold**</code> and <code>[link](https://...)</code> work too.</p>`;
+const PLUS = "M8 3v10M3 8h10";
+// A block with a dashed edge, to make a new one.
+const addTile = (address, title, about) => html`<a class="card tile add" href="${address}"><span class="tile-top"><span class="tile-icon">${icon(PLUS)}</span></span><span><span class="name">${title}</span><span class="soft">${about}</span></span></a>`;
+// Opens a block of the settings right where you are.
+const opens = (website, section) => html`href="/manage/w/${website.id}/settings/${section}" data-window="/manage/w/${website.id}/settings/${section}"`;
 const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 // How someone signs in is their picture. The logos belong to their owners.
@@ -59,7 +64,7 @@ const FACES = { access: "/manage/face/access.png", google: "/manage/face/google.
 const face = (way) => html`<span class="face ${way}"><img src="${FACES[way] ?? ICON_URL}" alt=""></span>`;
 const titleOf = (person) => person.name || person.email || (person.method === "password" ? "Main password" : "Cloudflare login");
 
-function shell(ctx, body) {
+export function shell(ctx, body) {
   const { website, websites, tab, title, person, manages, message, toast = MESSAGES[message], problem, unread } = ctx;
   const base = website && `/manage/w/${website.id}`;
   return page(website ? `${title}, ${website.name}` : title, html`<div class="app">
@@ -108,7 +113,7 @@ const ROLES = [["", "Work on everything", "Answers, forms, subscribers and newsl
 const roles = (name, manages, attributes) => html`<select name="${name}"${attributes}>${ROLES.map(([value, label]) => html`<option value="${value}"${(value === "1") === manages && html` selected`}>${label}</option>`)}</select>`;
 const windowFoot = (save) => html`<div class="foot">${save && html`<button class="primary">${save}</button>`}<button type="button" data-close>Close</button></div>`;
 
-export const windowPage = (ctx, title, body) => shell({ ...ctx, title }, html`<div class="narrow-list card standalone">${body}</div>`);
+export const windowPage = (ctx, title, body) => shell({ ...ctx, title }, html`<div class="card standalone">${body}</div>`);
 
 export function peopleWindow(ctx, { config, methods }, problem) {
   const { person, origin } = ctx;
@@ -168,64 +173,15 @@ export function websitesPage(ctx, counts) {
     const unread = counts.unread[one.id] ?? 0;
     return html`<a class="card tile" href="/manage/w/${one.id}/inbox"><div><span class="name">${one.logo && html`<img src="/picture/${one.logo}" alt="">`}${one.name}</span><p class="soft">${one.domains.join(", ") || "No address yet"}</p></div>
       <div class="stats"><div class="${unread > 0 && "new"}"><b>${unread}</b><span class="soft">unread</span></div><div><b>${counts.forms[one.id] ?? 0}</b><span class="soft">${counts.forms[one.id] === 1 ? "form" : "forms"}</span></div><div><b>${counts.subscribers[one.id] ?? 0}</b><span class="soft">${counts.subscribers[one.id] === 1 ? "subscriber" : "subscribers"}</span></div></div></a>`;
-  })}</div>`}</div>`);
+  })}${websites.length < MAX_WEBSITES && addTile("/manage/new", "Add a website", "With its own forms, answers and subscribers.")}</div>`}</div>`);
 }
 
-const domainField = (value) => html`<div class="field"><label for="domains">Web address</label><textarea id="domains" name="domains" rows="2" placeholder="example.com" spellcheck="false" autocapitalize="off">${value}</textarea>
+export const domainField = (value) => html`<div class="field"><label for="domains">Web address</label><textarea id="domains" name="domains" rows="2" placeholder="example.com" spellcheck="false" autocapitalize="off">${value}</textarea>
   <p class="hint">Forms only work on the addresses listed here. One on each line. <code>www.</code> is included, and <code>*.example.com</code> covers everything below it. Add <code>localhost</code> to try things on your own computer.</p></div>`;
 
-export const newWebsitePage = (ctx, values) => shell({ ...ctx, title: "Add a website" }, html`<div class="narrow-list"><div class="head"><h1>Add a website</h1><a href="/manage">Back to websites</a></div>
-  <form class="card" method="post" action="/manage/new"><div class="field"><label for="name">Name</label><input id="name" name="name" value="${values.name}" maxlength="60" required placeholder="My website"><p class="hint">People see it in the emails they get.</p></div>
-  ${domainField(values.domains)}<input type="hidden" name="timezone" data-my-timezone><button class="primary">Add website</button></form></div>`);
-
-export function settingsPage(ctx, site, { sentTo } = {}) {
-  const { website, manages } = ctx;
-  const base = `/manage/w/${website.id}/settings`;
-  const keep = (area, label) => html`<div class="field"><label for="keep-${area}">${label}</label><select id="keep-${area}" name="keep-${area}">${KEEP_DAYS.map((days) => html`<option value="${days}"${days === site.keepDays[area] && html` selected`}>${days ? `After ${days} days` : "Never"}</option>`)}</select></div>`;
-  return shell({ ...ctx, tab: "settings", title: "Settings" }, html`<div class="narrow-list"><div class="head"><h1>Settings</h1></div>
-  <form method="post" action="${base}" enctype="multipart/form-data" data-guard>
-    <div class="card"><h2>Website</h2><div class="field"><label for="name">Name</label><input id="name" name="name" value="${site.name}" maxlength="60" required></div>
-      ${domainField(site.domains.join("\n"))}
-      <div class="field"><label for="timezone">Time zone</label><select id="timezone" name="timezone">${[...new Set(["UTC", site.timezone, ...Intl.supportedValuesOf("timeZone")])].map((zone) => html`<option${zone === site.timezone && html` selected`}>${zone}</option>`)}</select></div></div>
-    <div class="card gap"><h2>Look</h2><p class="soft">Used for form pages, confirmations and newsletters. Forms on your website take its own font and text color.</p>
-      <div class="field"><span class="legend">Logo</span><div class="drop" data-drop><img class="logo"${site.logo ? html` src="/picture/${site.logo}"` : html` hidden`} alt=""><span data-drop-name role="status">${site.logo ? "Drop a new logo here, or click to choose" : "Drop a logo here, or click to choose"}</span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Choose a logo"></div>
-        <p class="hint">PNG, JPEG, WebP or GIF, up to 300 KB. SVG doesn't work in emails.</p>${site.logo && checkbox("removeLogo", false, "Remove this logo")}</div>
-      <div class="field"><label for="accent">Color of buttons</label><input id="accent" name="accent" type="color" value="${site.accent}"></div></div>
-
-    <h2 id="answers">Where new answers go</h2>
-    <div class="card"><p class="soft">Answers are always saved in the inbox. To hear about new ones, add an email address, a webhook, or both.</p>
-      <div class="two"><div class="field"><label for="emailTo">Email to</label><input id="emailTo" name="emailTo" type="email" value="${site.emailTo}" placeholder="you@example.com"></div>
-      <div class="field"><label for="emailFrom">Email from</label><input id="emailFrom" name="emailFrom" type="email" value="${site.emailFrom}" placeholder="forms@yourdomain.com"></div></div>
-      <p class="hint">Free with your own Cloudflare account. <strong>To</strong> has to be a verified destination address there, and <strong>From</strong> an address on a domain with Cloudflare email turned on. <a href="${HOME}#get-new-answers-by-email" target="_blank" rel="noopener">Step-by-step setup</a></p>
-      <div class="field" style="margin-top:20px"><label for="webhook">Webhook</label><input id="webhook" name="webhook" type="url" value="${site.webhook}" placeholder="https://discord.com/api/webhooks/..."><p class="hint">Works with Discord, Slack, Zapier, Make, n8n or your own server. Treat the address like a password.</p></div>
-      <div class="actions gap"><button name="do" value="test">Save and send a test</button></div></div>
-
-    <h2 id="newsletters">Newsletters</h2>
-    <div class="card"><p class="soft">Newsletters go out through <a href="https://resend.com" target="_blank" rel="noopener">Resend</a>, because Cloudflare doesn't send them. ${ctx.hasResend ? "Your key is set up." : html`First add your key to this Worker, as a secret named <code>RESEND_API_KEY</code>.`} <a href="${HOME}#set-up-newsletters" target="_blank" rel="noopener">Step-by-step setup</a></p>
-      <div class="two"><div class="field"><label for="senderName">From name</label><input id="senderName" name="senderName" value="${site.senderName}" maxlength="60" placeholder="${site.name}"></div>
-      <div class="field"><label for="senderEmail">From address</label><input id="senderEmail" name="senderEmail" type="email" value="${site.senderEmail}" placeholder="hello@yourdomain.com"><p class="hint">On a domain you've verified in Resend.</p></div></div>
-      <div class="field"><label for="replyTo">Replies go to (optional)</label><input id="replyTo" name="replyTo" type="email" value="${site.replyTo}" placeholder="you@example.com"></div>
-      <div class="field"><label for="address">Postal address</label><textarea id="address" name="address" rows="2" maxlength="300" placeholder="PO Box 123, Springfield, IL 62701">${site.address}</textarea><p class="hint">Shown at the bottom of every newsletter, because the law in the US and elsewhere asks for one. A PO box is fine.</p></div>
-      <div class="field"><label for="testTo">Send a test to</label><input id="testTo" name="testTo" type="email" value="${sentTo ?? (ctx.person.email || site.emailTo)}" placeholder="you@example.com"></div>
-      <div class="actions"><button name="do" value="test-newsletter">Save and send a test</button></div>
-      <fieldset class="way gap">${toggle("welcome-on", site.welcome.on, "Welcome new subscribers by email")}<div class="set">
-        <div class="field"><label for="welcome-subject">Subject</label><input id="welcome-subject" name="welcome-subject" value="${site.welcome.subject}" maxlength="200" placeholder="Welcome to ${site.name}"></div>
-        <div class="field"><label for="welcome-text">Text</label><textarea id="welcome-text" name="welcome-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for signing up. We write once a month.">${site.welcome.text}</textarea>${MARKS}</div>
-        <p class="hint">Sent right after someone confirms, with a link to unsubscribe. People you add yourself don't get it.</p>
-        <div class="actions gap"><button name="do" value="test-welcome">Save and send a test</button></div></div></fieldset>
-      <fieldset class="way">${toggle("archive", site.archive, "Put past newsletters on the web")}<div class="set"><p>They're on a page of their own, and each email gets a link to its page. This includes the ones you've already sent. You can take single ones off.</p>${copyBox(`${ctx.origin}/news/${website.id}`)}</div></fieldset></div>
-
-    <h2 id="spam">Spam</h2>
-    <div class="card"><p class="soft">A hidden field, a timer and a limit per visitor already keep most spam out. If that isn't enough, add <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener">Cloudflare Turnstile</a>, which is free. Make a widget there for the addresses above${ctx.origin.startsWith("https:") && html` and <code>${new URL(ctx.origin).hostname}</code>`}.</p>
-      <div class="two"><div class="field"><label for="turnstileKey">Site key</label><input id="turnstileKey" name="turnstileKey" value="${site.turnstileKey}" autocomplete="off" spellcheck="false"></div>
-      <div class="field"><label for="turnstileSecret">Secret key</label><input id="turnstileSecret" name="turnstileSecret" type="password" autocomplete="off" placeholder="${website.turnstileSecret ? "Saved. Leave empty to keep it." : ""}"></div></div><p class="hint">Empty the site key to switch it off.</p></div>
-
-    <h2>Delete answers automatically</h2>
-    <div class="card"><div class="two">${keep("inbox", "Inbox")}${keep("done", "Done")}${keep("archive", "Archive")}</div><p class="hint">Counted from the day an answer arrives in that area. Spam goes after ${SPAM_DAYS} days.</p></div>
-    <div class="save actions"><button class="primary" name="do" value="save">Save</button></div></form>
-  ${manages && html`<details class="remove"><summary>Remove this website</summary><p>This deletes its forms, answers, subscribers and newsletters for good. Forms that are still on the website stop working.</p>
-    <form method="post" action="${base}/remove"><div class="field"><label for="sure">Type ${website.name} to go on</label><input id="sure" name="sure" autocomplete="off" required style="max-width:360px"></div><button class="danger">Remove this website</button></form></details>`}</div>`);
-}
+export const newWebsitePage = (ctx, values) => shell({ ...ctx, title: "Add a website" }, html`<div class="head"><h1>Add a website</h1><a class="plain" href="/manage">Back to websites</a></div>
+  <form class="card" method="post" action="/manage/new"><div class="split"><div class="field"><label for="name">Name</label><input id="name" name="name" value="${values.name}" maxlength="60" required placeholder="My website"><p class="hint">People see it in the emails they get.</p></div>
+  ${domainField(values.domains)}</div><input type="hidden" name="timezone" data-my-timezone><button class="primary">Add website</button></form>`);
 
 // Inbox
 
@@ -242,47 +198,48 @@ const shortTime = (ms, now, tz) => {
 };
 const day = (ms, tz) => formatTime(ms, tz).split(",")[0];
 
-export function inboxPage(ctx, forms, { area, search, form, unread, before }, { items, older, counts }) {
+export function inboxPage(ctx, forms, { area, search, form, unread, before }, { items, older, counts }, answer = null) {
   const { website, now } = ctx;
   const base = `/manage/w/${website.id}/inbox`;
   const goesTo = [website.emailTo && `email to ${website.emailTo}`, website.webhook && "your webhook"].filter(Boolean).join(" and ");
   const keep = area === "spam" ? SPAM_DAYS : website.keepDays[area];
-  const note = [area === "inbox" && (goesTo ? `New answers are also sent by ${goesTo}.` : html`New answers aren't sent anywhere else yet. <a href="/manage/w/${website.id}/settings#answers">Get them by email</a>.`), keep ? `They're deleted after ${keep} days here.` : ""];
-  const link = (changes) => {
+  const note = [area === "inbox" && (goesTo ? `New answers are also sent by ${goesTo}.` : html`New answers aren't sent anywhere else yet. <a ${opens(website, "answers")}>Get them by email</a>`), keep ? `They're deleted after ${keep} days here.` : ""];
+  const query = (changes) => {
     const all = { in: area === "inbox" ? "" : area, q: search, form, unread: unread ? "1" : "", ...changes };
-    const query = new URLSearchParams(Object.entries(all).filter(([, value]) => value)).toString();
-    return `${base}${query && `?${query}`}`;
+    const text = new URLSearchParams(Object.entries(all).filter(([, value]) => value)).toString();
+    return text && `?${text}`;
   };
-  return shell({ ...ctx, tab: "inbox", title: "Inbox" }, html`<div class="mail"><div class="head"><h1>Inbox</h1>${forms.some((one) => one.count > 0) && html`<a class="button" href="${base}/export${form && `?form=${form}`}">Download</a>`}</div>
-  ${forms.length === 0 ? html`<div class="card"><p class="name">Start with a form</p><p class="soft">Once it's on your website, answers arrive here.</p><p><a class="button primary" href="/manage/w/${website.id}/forms/new">Make a form</a></p></div>` : html`<form class="filters" data-filters method="get" action="${base}" role="search">
-    ${area !== "inbox" && html`<input type="hidden" name="in" value="${area}">`}
-    <input type="search" name="q" value="${search}" maxlength="100" placeholder="Search answers, emails and codes" aria-label="Search answers">
-    ${forms.length > 1 && html`<select name="form" aria-label="Show answers to"><option value="">All forms</option>${forms.map((one) => html`<option value="${one.id}"${one.id === form && html` selected`}>${one.name}</option>`)}</select>`}
-    <label class="choice"><input type="checkbox" name="unread" value="1"${unread && html` checked`}>Unread only</label><noscript><button>Search</button></noscript></form>
-  <div id="live-answers" data-live><nav class="areas" aria-label="Areas">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="${link({ in: id === "inbox" ? "" : id })}"${id === area && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
-  ${items.length === 0 ? html`<div class="card">${search || form || unread ? html`Nothing in ${AREA_NAMES[area]} matches. <a href="${link({ q: "", form: "", unread: "" })}">Clear the filters</a>` : AREA_EMPTY[area]}</div>` : html`<ul class="card inbox">${items.map((a) => html`<li${!a.seen && html` class="unread"`}><a href="${base}/${a.code}">
-      <span class="from">${!a.seen && html`<span class="hide">Unread. </span>`}${a.who || a.email || "No name given"}</span>
-      <span class="line"><b>${a.form_name}</b> <span class="soft">${a.start.replace(/\s+/g, " ")}</span></span>
-      ${a.problem && html`<span class="down">Not all sent</span>`}<span class="when">${shortTime(a.created_at, now, website.timezone)}</span></a></li>`)}</ul>`}
-  ${(older || before > 0) && html`<p class="actions gap">${before > 0 && html`<a class="button" href="${link({})}">Newest</a>`}${older && html`<a class="button" href="${link({ before: older })}">Older</a>`}</p>`}
-  <p class="soft gap">${note[0]} ${note[1]}</p></div>`}</div>`);
+  if (forms.length === 0) return shell({ ...ctx, tab: "inbox", title: "Inbox" }, html`<div class="head"><h1>Inbox</h1></div><div class="card empty"><span class="tile-icon">${icon(TABS[0][2])}</span><p class="name">Start with a form</p><p class="soft">Once it's on your website, answers arrive here.</p><p><a class="button primary" href="/manage/w/${website.id}/forms/new">Make a form</a></p></div>`);
+  return shell({ ...ctx, tab: "inbox", title: answer ? `Answer ${answer.code}` : "Inbox" }, html`<div class="mail${answer && " has-answer"}"><div class="head"><h1>Inbox</h1>
+    <form class="filters" data-filters method="get" action="${base}${answer && `/${answer.code}`}" role="search">${area !== "inbox" && html`<input type="hidden" name="in" value="${area}">`}
+      <input type="search" name="q" value="${search}" maxlength="100" placeholder="Search answers, emails and codes" aria-label="Search answers">
+      ${forms.length > 1 && html`<select name="form" aria-label="Show answers to"><option value="">All forms</option>${forms.map((one) => html`<option value="${one.id}"${one.id === form && html` selected`}>${one.name}</option>`)}</select>`}
+      <label class="choice"><input type="checkbox" name="unread" value="1"${unread && html` checked`}>Unread only</label><noscript><button>Search</button></noscript></form>
+    ${forms.some((one) => one.count > 0) && html`<a class="button" href="${base}/export${form && `?form=${form}`}">Download</a>`}</div>
+  <div class="panes"><section class="card list-pane" id="live-answers" data-live aria-label="Answers"><nav class="areas" aria-label="Areas">${Object.entries(AREA_NAMES).map(([id, name]) => html`<a href="${base}${query({ in: id === "inbox" ? "" : id })}"${id === area && html` aria-current="page"`}>${name}${counts[id] > 0 && html` <b>${counts[id]}</b>`}</a>`)}</nav>
+    ${items.length === 0 ? html`<p class="nothing">${search || form || unread ? html`Nothing in ${AREA_NAMES[area]} matches. <a href="${base}${query({ q: "", form: "", unread: "" })}">Clear the filters</a>` : AREA_EMPTY[area]}</p>` : html`<ul class="inbox">${items.map((a) => html`<li${!a.seen && html` class="unread"`}><a href="${base}/${a.code}${query({ before: before || "" })}"${a.code === answer?.code && html` aria-current="true"`}>
+      <span class="from">${!a.seen && html`<span class="hide">Unread. </span>`}${a.who || a.email || "No name given"}</span><span class="when">${shortTime(a.created_at, now, website.timezone)}</span>
+      <span class="line">${forms.length > 1 && html`<b>${a.form_name}</b> `}${a.start.replace(/\s+/g, " ")}</span>${a.problem && html`<span class="down">Not all sent</span>`}</a></li>`)}</ul>`}
+    ${(older || before > 0) && html`<p class="actions more-items">${before > 0 && html`<a class="button small" href="${base}${query({})}">Newest</a>`}${older && html`<a class="button small" href="${base}${query({ before: older })}">Older</a>`}</p>`}
+    ${(note[0] || note[1]) && html`<p class="soft list-note">${note[0]} ${note[1]}</p>`}</section>
+  <section class="card read-pane" aria-label="Answer">${answer ? answerView(ctx, answer, area, `${base}${query({})}`) : html`<div class="empty"><span class="tile-icon">${icon(TABS[3][2])}</span><p class="name">Choose an answer</p><p class="soft">It opens here, next to the list.</p></div>`}</section></div></div>`);
 }
 
-export function answerPage(ctx, answer, area) {
+function answerView(ctx, answer, listed, back) {
   const { website } = ctx;
-  const base = `/manage/w/${website.id}/inbox`;
+  const area = Object.keys(AREAS).find((name) => AREAS[name] === answer.done);
   const answers = JSON.parse(answer.data);
   const reply = `mailto:${encodeURIComponent(answer.email)}?subject=${encodeURIComponent(`Re: ${answer.form_name}, ${website.name} (${answer.code})`)}`;
   const show = (a) => (a.type === "email" ? html`<a href="mailto:${a.value}">${a.value}</a>` : a.type === "tel" ? html`<a href="tel:${a.value.replace(/[^\d+]/g, "")}">${a.value}</a>` : answerText(a));
   const keep = area === "spam" ? SPAM_DAYS : website.keepDays[area];
-  return shell({ ...ctx, tab: "inbox", title: `Answer ${answer.code}` }, html`<div class="narrow-list"><div class="head"><h1>${answer.who || answer.form_name}</h1><a href="${base}${area !== "inbox" && `?in=${area}`}">Back to ${AREA_NAMES[area]}</a></div>
-  <section class="card">${answers.length ? html`<dl class="answers">${answers.map((a) => html`<div><dt>${a.label}</dt><dd>${show(a)}</dd></div>`)}</dl>` : html`<p class="soft">They sent the form empty.</p>`}
-    <p class="soft facts">${answer.form_name}, ${formatTime(answer.created_at, website.timezone)}. Code <code>${answer.code}</code>${answer.page && html`<br>Sent from <a href="${answer.page}" target="_blank" rel="noopener noreferrer">${answer.page}</a>`}</p>
+  return html`<p class="back"><a href="${back}">Back to ${AREA_NAMES[listed]}</a></p>
+  <form class="actions toolbar" method="post" action="/manage/w/${website.id}/inbox/${answer.code}"><input type="hidden" name="from" value="${listed}">
+    ${answer.email && html`<a class="button primary" href="${reply}">Reply</a>`}${Object.entries({ done: "Done", archive: "Archive", inbox: area === "spam" ? "Not spam" : "Move to Inbox", spam: "Spam" }).filter(([id]) => id !== area).map(([id, label]) => html`<button name="do" value="${id}">${label}</button>`)}<button name="do" value="unread">Mark as unread</button><button class="danger push" name="do" value="remove">Delete</button></form>
+  <div class="answer"><h2>${answer.who || answer.form_name}</h2><p class="soft">${answer.form_name}, ${formatTime(answer.created_at, website.timezone)}</p>
+    ${answers.length ? html`<dl class="answers">${answers.map((a) => html`<div${(a.type === "textarea" || answerText(a).length > 60) && html` class="long"`}><dt>${a.label}</dt><dd>${show(a)}</dd></div>`)}</dl>` : html`<p class="soft">They sent the form empty.</p>`}
     ${area === "spam" && CAUGHT[answer.caught] && html`<p class="note warn gap">Caught as spam. ${CAUGHT[answer.caught]}</p>`}
-    ${answer.problem && html`<p class="note bad gap">This didn't go out. ${answer.problem}</p>`}</section>
-  <form class="actions gap" method="post" action="${base}/${answer.code}"><input type="hidden" name="from" value="${area}">
-    ${answer.email && html`<a class="button primary" href="${reply}">Reply</a>`}${Object.entries({ done: "Move to Done", archive: "Archive", inbox: area === "spam" ? "Not spam" : "Move to Inbox", spam: "Spam" }).filter(([id]) => id !== area).map(([id, label]) => html`<button name="do" value="${id}">${label}</button>`)}<button name="do" value="unread">Mark as unread</button><button class="danger push" name="do" value="remove">Delete</button></form>
-  ${keep > 0 && html`<p class="soft gap">Deletes ${day(answer.moved_at + keep * DAY_MS, website.timezone)}</p>`}</div>`);
+    ${answer.problem && html`<p class="note bad gap">This didn't go out. ${answer.problem}</p>`}
+    <p class="soft facts">Code <code>${answer.code}</code>${answer.page && html`<br>Sent from <a href="${answer.page}" target="_blank" rel="noopener noreferrer">${answer.page}</a>`}${keep > 0 && html`<br>Deleted ${day(answer.moved_at + keep * DAY_MS, website.timezone)}`}</p></div>`;
 }
 
 // Forms
@@ -290,13 +247,14 @@ export function answerPage(ctx, answer, area) {
 export function formsPage(ctx, forms) {
   const { website, now } = ctx;
   const base = `/manage/w/${website.id}/forms`;
-  return shell({ ...ctx, tab: "forms", title: "Forms" }, html`<div class="narrow-list"><div class="head"><h1>Forms</h1>${forms.length < MAX_FORMS && html`<a class="button primary" href="${base}/new">New form</a>`}</div>
-  <div id="live-forms" data-live>${forms.length === 0 ? html`<div class="card"><p>No forms yet.</p><p class="soft">Make one, then paste one line into your website.</p></div>` : html`<div class="card list">${forms.map((form) => html`<div class="item"><div><a class="name" href="${base}/${form.id}">${form.name}</a> ${!form.open && html`<span class="state pending">Closed</span>`}<br><span class="soft">${form.keep ? (form.count ? `${plural(form.count, "answer", "answers")}, last ${shortTime(form.last, now, website.timezone)}` : "No answers yet") : "Signs people up for the newsletter"}</span></div>
-    <div class="actions"><a class="button small" href="${base}/${form.id}">Edit</a><a class="button small" href="${base}/${form.id}/share">Put on website</a>${form.count > 0 && html`<a class="button small" href="/manage/w/${website.id}/inbox?form=${form.id}">Answers</a>`}</div></div>`)}</div>`}</div></div>`);
+  return shell({ ...ctx, tab: "forms", title: "Forms" }, html`<div class="head"><h1>Forms</h1>${forms.length > 0 && forms.length < MAX_FORMS && html`<a class="button primary" href="${base}/new">New form</a>`}</div>
+  <div id="live-forms" data-live>${forms.length === 0 ? html`<div class="card empty"><span class="tile-icon">${icon(TABS[1][2])}</span><p class="name">Make your first form</p><p class="soft">Then paste one line into your website, and it's there.</p><p><a class="button primary" href="${base}/new">New form</a></p></div>` : html`<div class="cards">${forms.map((form) => html`<div class="card tile"><div class="tile-top"><a class="name" href="${base}/${form.id}">${form.name}</a><span class="state ${form.open ? "up" : "pending"}">${form.open ? "Open" : "Closed"}</span></div>
+    <div class="stats">${form.keep ? html`<div><b>${form.count.toLocaleString("en-US")}</b><span class="soft">${form.count === 1 ? "answer" : "answers"}</span></div><div><b>${form.count ? shortTime(form.last, now, website.timezone) : "None"}</b><span class="soft">last one</span></div>` : html`<div><b>Sign-up</b><span class="soft">for the newsletter</span></div>`}<div><b>${form.fields.length}</b><span class="soft">${form.fields.length === 1 ? "field" : "fields"}</span></div></div>
+    <div class="actions"><a class="button small" href="${base}/${form.id}">Edit</a><a class="button small" href="${base}/${form.id}/share">Put on website</a>${form.count > 0 && html`<a class="button small" href="/manage/w/${website.id}/inbox?form=${form.id}">Answers</a>`}</div></div>`)}${forms.length < MAX_FORMS && Object.entries(STARTERS).map(([id, one]) => addTile(`${base}/new?start=${id}`, one.label, one.about))}</div>`}</div>`);
 }
 
-export const startersPage = (ctx) => shell({ ...ctx, tab: "forms", title: "New form" }, html`<div class="narrow-list"><div class="head"><h1>New form</h1><a href="/manage/w/${ctx.website.id}/forms">Back to forms</a></div>
-  <div class="cards">${Object.entries(STARTERS).map(([id, one]) => html`<a class="card tile" href="/manage/w/${ctx.website.id}/forms/new?start=${id}"><span class="name">${one.label}</span><p class="soft">${one.about}</p></a>`)}</div></div>`);
+export const startersPage = (ctx) => shell({ ...ctx, tab: "forms", title: "New form" }, html`<div class="head"><h1>New form</h1><a href="/manage/w/${ctx.website.id}/forms">Back to forms</a></div>
+  <div class="cards">${Object.entries(STARTERS).map(([id, one]) => html`<a class="card tile" href="/manage/w/${ctx.website.id}/forms/new?start=${id}"><span class="name">${one.label}</span><p class="soft">${one.about}</p></a>`)}</div>`);
 
 // What the page hands to its script. "<" can't end the tag early this way.
 const state = (id, data) => html`<script type="application/json" id="${id}">${raw(JSON.stringify(data).replaceAll("<", "\\u003c"))}</script>`;
@@ -304,37 +262,38 @@ const state = (id, data) => html`<script type="application/json" id="${id}">${ra
 const stage = (label, widths) => html`<section class="stage" aria-label="${label}"><div class="stage-bar"><span><span class="name">Live view</span> <span class="soft" id="view-note" role="status"></span></span><div class="seg">${widths.map(([name, width], i) => html`<button type="button" data-width="${width}" aria-pressed="${i === 0 ? "true" : "false"}">${name}</button>`)}</div></div>
   <div class="frame"><iframe id="view" title="${label}" sandbox="allow-same-origin"></iframe></div></section>`;
 
-const formTabs = (base, form, tab) => html`<div><nav class="areas" aria-label="This form"><a href="${base}/${form.id}"${tab === "edit" && html` aria-current="page"`}>Edit</a><a href="${base}/${form.id}/share"${tab === "share" && html` aria-current="page"`}>Put on website</a></nav></div>`;
+const PARTS = [["fields", "Fields"], ["newsletter", "Newsletter"], ["after", "After sending"], ["answers", "Answers"], ["more", "More"]];
 
 export function formPage(ctx, form, replyProblem) {
   const { website } = ctx;
   const base = `/manage/w/${website.id}/forms`;
   const isNew = !form.id;
   const { id, name, open, rev, websiteId, ...data } = form;
-  return shell({ ...ctx, tab: "forms", title: isNew ? "New form" : name }, html`<div class="head"><h1>${isNew ? "New form" : name}</h1><a href="${base}">Back to forms</a></div>
-  ${!isNew && formTabs(base, form, "edit")}
+  const parts = PARTS.filter(([part]) => part !== "more" || !isNew);
+  // Only the part you're working on shows, so there's little to scroll.
+  const part = (key, body) => html`<section id="part-${key}" role="tabpanel" aria-labelledby="tab-${key}"${key !== "fields" && html` hidden`}>${body}</section>`;
+  return shell({ ...ctx, tab: "forms", title: isNew ? "New form" : name }, html`<div class="head"><h1>${isNew ? "New form" : name}</h1><div class="actions"><a class="plain" href="${base}">Back to forms</a>${!isNew && html`<a class="button" href="${base}/${id}/share">Put on website</a>`}</div></div>
   <div class="editor" id="form-editor" data-save="${base}/${id ?? "new"}" data-view="${base}/preview"><div>
-    <div class="card"><div class="field"><label for="form-name">Name</label><input id="form-name" maxlength="60" value="${name}"><p class="hint">Also the heading of the form's own page.</p></div>
-      ${toggle("form-open", open !== false, "Takes answers")}</div>
-    <h2>Fields</h2><div class="blocks" id="fields"></div><div class="adds" id="add-field" data-label="Add a field"></div>
-    <h2>Newsletter</h2><div class="card"><fieldset><legend>Sign people up for the newsletter</legend>
+    <div class="card strip"><div><label for="form-name">Name</label><input id="form-name" maxlength="60" value="${name}"></div>${toggle("form-open", open !== false, "Takes answers")}</div>
+    <div class="areas parts" role="tablist" aria-label="Parts of the form">${parts.map(([key, label], i) => html`<button type="button" role="tab" id="tab-${key}" aria-controls="part-${key}" aria-selected="${i === 0 ? "true" : "false"}"${i > 0 && html` tabindex="-1"`}>${label}</button>`)}</div>
+    ${part("fields", html`<div class="blocks" id="fields"></div><p class="soft above">Add a field</p><div class="palette" id="add-field" role="group" aria-label="Add a field"></div>`)}
+    ${part("newsletter", html`<div class="card"><fieldset><legend>Sign people up for the newsletter</legend>
       <label class="choice"><input type="radio" name="subscribe" value="off"><span>No</span></label>
       <label class="choice"><input type="radio" name="subscribe" value="ask"><span>Ask, with a checkbox</span></label>
       <label class="choice"><input type="radio" name="subscribe" value="always"><span>Always<br><span class="soft">For a form that's only there to sign up</span></span></label></fieldset>
       <div class="field" id="subscribe-label"><label for="form-subscribeLabel">Text of the checkbox</label><input id="form-subscribeLabel" maxlength="200"></div>
-      <p class="hint">Everyone gets an email with a link to confirm first.</p></div>
-    <h2>What visitors see after sending</h2><div class="card"><div class="field"><label for="form-button">Text of the button</label><input id="form-button" maxlength="60"></div>
-      <div class="field"><label for="form-thanks">Message</label><textarea id="form-thanks" rows="2" maxlength="500"></textarea></div>
-      <div class="field"><label for="form-redirect">Or go to this page instead (optional)</label><input id="form-redirect" type="url" maxlength="500" placeholder="https://"></div>
-</div>
-    <h2>What happens with an answer</h2><div class="card">${toggle("form-keep", true, "Save answers in the inbox")}
-      <div class="field gap" id="form-to"><label for="form-emailTo">Email them to (optional)</label><input id="form-emailTo" type="email" maxlength="200" placeholder="${website.emailTo || "you@example.com"}"><p class="hint">${website.emailTo ? html`Leave it empty to use ${website.emailTo}, from Settings.` : "Only for this form."} It has to be a verified destination address in Cloudflare.</p></div>
-      <fieldset class="way">${toggle("form-reply", false, "Send an automatic reply")}<div class="set">${replyProblem && html`<p class="note warn">${replyProblem} Until then, no reply goes out. <a href="/manage/w/${website.id}/settings#newsletters">Open Settings</a></p>`}
+      <p class="hint">Everyone gets an email with a link to confirm first.</p></div>`)}
+    ${part("after", html`<div class="card"><div class="field"><label for="form-button">Text of the button</label><input id="form-button" maxlength="60"></div>
+      <div class="field"><label for="form-thanks">Message people see</label><textarea id="form-thanks" rows="3" maxlength="500"></textarea></div>
+      <div class="field"><label for="form-redirect">Or go to this page instead (optional)</label><input id="form-redirect" type="url" maxlength="500" placeholder="https://"></div></div>`)}
+    ${part("answers", html`<div class="card">${toggle("form-keep", true, "Save answers in the inbox")}
+      <div class="field gap" id="form-to"><label for="form-emailTo">Email them to (optional)</label><input id="form-emailTo" type="email" maxlength="200" placeholder="${website.emailTo || "you@example.com"}"><p class="hint">${website.emailTo ? html`Leave it empty to use ${website.emailTo}, from Settings.` : "Only for this form."} It has to be a verified destination address in Cloudflare.</p></div></div>
+      <div class="card gap">${toggle("form-reply", false, "Send an automatic reply")}<p class="hint">Goes to the address they fill in, at most three times a day. Each one counts toward your daily limit at Resend.</p><div class="set">${replyProblem && html`<p class="note warn">${replyProblem} Until then, no reply goes out. <a ${opens(website, "newsletters")}>Open Settings</a></p>`}
         <div class="field"><label for="reply-subject">Subject</label><input id="reply-subject" maxlength="200" placeholder="We got your message"></div>
-        <div class="field"><label for="reply-text">Text</label><textarea id="reply-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for writing. We answer within two days."></textarea>${MARKS}</div>
-        <p class="hint">Goes to the address they fill in, at most three times a day. Each one counts toward your daily limit at Resend.</p></div></fieldset></div>
-    <div class="save actions"><button type="button" class="primary" id="save">${isNew ? "Create form" : "Save changes"}</button><span class="soft" id="save-note" role="status"></span></div>
-    ${!isNew && html`<form class="gap" method="post" action="${base}/${id}/copy"><button>Make a copy</button></form>`}${!isNew && removeBox("Remove this form", "It stops working on your website. Its answers stay in the inbox.", `${base}/${id}/remove`)}</div>
+        <div class="field"><label for="reply-text">Text</label><textarea id="reply-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for writing. We answer within two days."></textarea>${MARKS}</div></div></div>`)}
+    ${!isNew && part("more", html`<div class="split"><div class="card"><h2>Make a copy</h2><p class="soft">For a form that's almost the same. The copy is closed until you switch it on.</p><form method="post" action="${base}/${id}/copy"><button>Make a copy</button></form></div>
+      <div class="card"><h2>Remove this form</h2><p class="soft">It stops working on your website. Its answers stay in the inbox.</p><form method="post" action="${base}/${id}/remove"><button class="danger" data-sure="Remove the form ${name}? It stops working on your website.">Remove this form</button></form></div></div>`)}
+    <div class="save actions"><button type="button" class="primary" id="save">${isNew ? "Create form" : "Save changes"}</button><span class="soft" id="save-note" role="status"></span></div></div>
   ${stage("The form", [["Wide", 700], ["Phone", 390]])}</div>
   <noscript><p class="note bad">The editor needs JavaScript.</p></noscript>
   ${state("form-state", { form: { ...FORM, ...data }, rev: rev ?? 0, types: FIELD_TYPES, maxFields: MAX_FIELDS })}`);
@@ -343,14 +302,14 @@ export function formPage(ctx, form, replyProblem) {
 export function sharePage(ctx, form) {
   const { website, origin } = ctx;
   const base = `/manage/w/${website.id}/forms`;
-  return shell({ ...ctx, tab: "forms", title: form.name }, html`<div class="narrow-list"><div class="head"><h1>${form.name}</h1><a href="${base}">Back to forms</a></div>${formTabs(base, form, "share")}
+  const block = (d, title, about, body) => html`<div class="card"><div class="title"><span class="tile-icon">${icon(d)}</span><h2>${title}</h2></div><p class="soft">${about}</p>${body}</div>`;
+  return shell({ ...ctx, tab: "forms", title: form.name }, html`<div class="head"><h1>Put ${form.name} on your website</h1><div class="actions"><a class="plain" href="${base}">Back to forms</a><a class="button" href="${base}/${form.id}">Edit the form</a></div></div>
   ${!form.open && html`<p class="note warn">This form is closed, so visitors don't see it.</p>`}
-  ${website.domains.length === 0 ? html`<p class="note bad">Add your website's address first, or the form won't take answers there. <a href="/manage/w/${website.id}/settings">Open Settings</a></p>` : html`<p class="soft">Works on ${website.domains.join(", ")}. <a href="/manage/w/${website.id}/settings">Change that</a></p>`}
-  <div class="card"><h2>On your website</h2><p>Paste this where the form should be. In a website builder, use a block for custom code or HTML.</p>${copyBox(scriptTag(form, origin))}
-    <p class="hint gap">It takes your website's font and text color. For the rest, set <code>--postlight-accent</code>, <code>--postlight-button-text</code>, <code>--postlight-radius</code>, <code>--postlight-line</code> or <code>--postlight-field</code> in your CSS.</p></div>
-  <div class="card gap"><h2>As a link</h2><p>The form on a page of its own, for social media, an email or a QR code.</p>${copyBox(`${origin}/f/${form.id}`)}<p class="gap"><a class="button small" href="/f/${form.id}" target="_blank">Open it</a></p></div>
-  <details class="card gap"><summary>Your own HTML</summary><p>For full control. It works without any script. Change whatever you like, as long as each <code>name</code> stays the same.</p>${copyBox(plainHtml(form, website, origin))}
-    <p class="hint gap">When you change the fields here, change them there too.</p></details></div>`);
+  ${website.domains.length === 0 ? html`<p class="note bad">Add your website's address first, or the form won't take answers there. <a ${opens(website, "website")}>Add one</a></p>` : html`<p class="soft">Works on ${website.domains.join(", ")}. <a ${opens(website, "website")}>Change that</a></p>`}
+  <div class="split">${block("M5.500 4.500 2 8l3.500 3.500M10.500 4.500 14 8l-3.500 3.500", "On your website", "Paste this where the form should be. In a website builder, use a block for custom code or HTML.", copyBox(scriptTag(form, origin)))}
+  ${block("M6.500 9.500l3-3M7 4.500l1.500-1.500a3.200 3.200 0 0 1 4.500 4.500L11.500 9M9 11.500 7.500 13A3.200 3.200 0 0 1 3 8.500L4.500 7", "As a link", "The form on a page of its own, for social media, an email or a QR code.", html`${copyBox(`${origin}/f/${form.id}`)}<p class="gap"><a class="button small" href="/f/${form.id}" target="_blank">Open it</a></p>`)}
+  ${block("M8 14A6 6 0 1 1 8 2c3.500 0 6 2.200 6 5 0 1.800-1.300 2.800-2.800 2.800H10c-1 0-1.500.700-1.200 1.500.500 1.300.200 2.700-.800 2.700zM5 8v0M6.500 5v0M9.700 5v0", "Match your design", "The form takes your website's font and text color. For the rest, put this in your CSS and change it.", copyBox(`:root {\n  --postlight-accent: ${website.accent};\n  --postlight-button-text: #ffffff;\n  --postlight-radius: 8px;\n  --postlight-line: #c4c9d4;\n  --postlight-field: #ffffff;\n}`))}
+  ${block("M3 2.500h10v11H3zM5.500 5.500h5M5.500 8h5M5.500 10.500h2.500", "Your own HTML", "For full control. It works without any script. Change what you like, as long as each name stays the same.", html`<details><summary>Show the HTML</summary>${copyBox(plainHtml(form, website, origin))}<p class="hint gap">When you change the fields here, change them there too.</p></details>`)}</div>`);
 }
 
 // Subscribers
@@ -367,24 +326,23 @@ export function subscribersPage(ctx, { status, search, before }, { items, older,
     return `${base}${query && `?${query}`}`;
   };
   const when = (one) => (one.problem ? one.problem : one.status === "pending" ? (one.mail ? "Email with the link is waiting to go out" : `Asked ${day(one.asked_at, tz)}`) : one.status === "unsubscribed" ? `Left ${day(one.left_at, tz)}` : `Since ${day(one.confirmed_at || one.created_at, tz)}`);
-  return shell({ ...ctx, tab: "subscribers", title: "Subscribers" }, html`<div class="mail"><div class="head"><h1>Subscribers</h1><div class="actions">${total > 0 && html`<a class="button" href="${base}/export">Download</a>`}<a class="button" href="${base}/add">Add people</a></div></div>
-  ${setup && html`<p class="note warn">${setup} Until then, people who sign up are kept here, but get no email to confirm. <a href="/manage/w/${website.id}/settings#newsletters">Open Settings</a></p>`}
-  <form class="filters" data-filters method="get" action="${base}" role="search">${status !== "active" && html`<input type="hidden" name="status" value="${status}">`}<input type="search" name="q" value="${search}" maxlength="100" placeholder="Search emails and names" aria-label="Search subscribers"><noscript><button>Search</button></noscript></form>
-  <div id="live-subscribers" data-live><nav class="areas" aria-label="Status">${Object.entries(STATUS).map(([id, name]) => html`<a href="${link({ status: id === "active" ? "" : id })}"${id === status && html` aria-current="page"`}>${name} ${counts[id] || ""}</a>`)}</nav>
+  return shell({ ...ctx, tab: "subscribers", title: "Subscribers" }, html`<div class="head"><h1>Subscribers</h1><div class="actions">${total > 0 && html`<a class="button" href="${base}/export">Download</a>`}<a class="button primary" href="${base}/add">Add people</a></div></div>
+  ${setup && html`<p class="note warn">${setup} Until then, people who sign up are kept here, but get no email to confirm. <a ${opens(website, "newsletters")}>Open Settings</a></p>`}
+  <nav class="grid-3" id="live-counts" data-live aria-label="Status">${Object.entries(STATUS).map(([id, label]) => html`<a class="card count-tile" href="${link({ status: id === "active" ? "" : id })}"${id === status && html` aria-current="page"`}><b>${(counts[id] ?? 0).toLocaleString("en-US")}</b><span class="state ${STATUS_CLASS[id]}">${label}</span></a>`)}</nav>
+  <form class="filters gap" data-filters method="get" action="${base}" role="search">${status !== "active" && html`<input type="hidden" name="status" value="${status}">`}<input type="search" name="q" value="${search}" maxlength="100" placeholder="Search emails and names" aria-label="Search subscribers"><noscript><button>Search</button></noscript></form>
+  <div id="live-subscribers" data-live>
   ${waiting > 0 && !setup && html`<p class="note ${waitingProblem && "bad"}">${plural(waiting, "person is", "people are")} still being added to Resend, about 15 a minute.${waitingProblem && ` ${waitingProblem}`}</p>`}
-  ${items.length === 0 ? html`<div class="card">${search ? "Nobody matches." : { active: html`Nobody has subscribed yet. Make a <a href="/manage/w/${website.id}/forms/new?start=signup">sign-up form</a>, or add a checkbox to a form you have.`, pending: "Nobody is waiting.", unsubscribed: "Nobody has left." }[status]}</div>` : html`<div class="card table"><table><tbody>${items.map((one) => html`<tr><td><strong>${one.email}</strong>${one.name && html`<br><span class="soft">${one.name}</span>`}</td>
+  ${items.length === 0 ? html`<div class="card empty"><p class="soft">${search ? "Nobody matches." : { active: html`Nobody has subscribed yet. Make a <a href="/manage/w/${website.id}/forms/new?start=signup">sign-up form</a>, or add a checkbox to a form you have.`, pending: "Nobody is waiting. People who don't confirm within 14 days are forgotten.", unsubscribed: "Nobody has left." }[status]}</p></div>` : html`<div class="card table"><table><thead><tr><th>Person</th><th>Signed up on</th><th>Status</th><th></th></tr></thead><tbody>${items.map((one) => html`<tr><td><strong>${one.email}</strong>${one.name && html`<br><span class="soft">${one.name}</span>`}</td>
     <td class="soft">${one.added_by ? `Added by ${one.added_by}` : one.source}</td><td class="${one.problem ? "down" : "soft"}">${when(one)}</td>
     <td style="text-align:right"><form method="post" action="${base}/${one.id}"><input type="hidden" name="from" value="${status}">${one.status === "active" ? html`<button class="small" name="do" value="leave">Unsubscribe</button>` : html`<button class="small danger" name="do" value="remove" data-sure="Delete ${one.email} from the list?${one.status === "unsubscribed" ? " Nothing will remember then that they left, so adding a list later could sign them up again." : ""}">Delete</button>`}</form></td></tr>`)}</tbody></table></div>`}
-  ${(older || before > 0) && html`<p class="actions gap">${before > 0 && html`<a class="button" href="${link({})}">Newest</a>`}${older && html`<a class="button" href="${link({ before: older })}">Older</a>`}</p>`}
-  <p class="soft gap">People who don't confirm within 14 days are forgotten.</p></div></div>`);
+  ${(older || before > 0) && html`<p class="actions gap">${before > 0 && html`<a class="button" href="${link({})}">Newest</a>`}${older && html`<a class="button" href="${link({ before: older })}">Older</a>`}</p>`}</div>`);
 }
 
-export const addPeoplePage = (ctx, values) => shell({ ...ctx, tab: "subscribers", title: "Add people" }, html`<div class="narrow-list"><div class="head"><h1>Add people</h1><a href="/manage/w/${ctx.website.id}/subscribers">Back to subscribers</a></div>
-  <form class="card" method="post" action="/manage/w/${ctx.website.id}/subscribers/add" enctype="multipart/form-data">
-    <div class="field"><label for="people">Email addresses</label><textarea id="people" name="people" rows="8" placeholder="ana@example.com, Ana&#10;ben@example.com, Ben" spellcheck="false">${values.people}</textarea><p class="hint">One person on each line. A name after a comma is optional.</p></div>
-    <div class="field"><label for="file">Or a CSV file</label><input id="file" name="file" type="file" accept=".csv,text/csv,text/plain"><p class="hint">From Mailchimp, a spreadsheet or anywhere else, up to ${MAX_IMPORT.toLocaleString("en-US")} people at a time. Anyone marked as unsubscribed in it is left out.</p></div>
-    <div class="field">${checkbox("agreed", false, "These people agreed to get this newsletter")}<p class="hint">They're added right away, without an email to confirm. Adding people who didn't ask is against the law in many places, and gets your address marked as spam. Whoever unsubscribed here before isn't added again.</p></div>
-    <button class="primary">Add them</button></form></div>`);
+export const addPeoplePage = (ctx, values) => shell({ ...ctx, tab: "subscribers", title: "Add people" }, html`<div class="head"><h1>Add people</h1><a class="plain" href="/manage/w/${ctx.website.id}/subscribers">Back to subscribers</a></div>
+  <form method="post" action="/manage/w/${ctx.website.id}/subscribers/add" enctype="multipart/form-data"><div class="split">
+    <div class="card"><div class="field"><label for="people">Type or paste them</label><textarea id="people" name="people" rows="9" placeholder="ana@example.com, Ana&#10;ben@example.com, Ben" spellcheck="false">${values.people}</textarea><p class="hint">One person on each line. A name after a comma is optional.</p></div></div>
+    <div class="card"><div class="field"><span class="legend">Or use a CSV file</span><div class="drop tall" data-drop><span data-drop-name role="status">Drop the file here, or click to choose</span><input id="file" name="file" type="file" accept=".csv,text/csv,text/plain" aria-label="Choose a CSV file"></div><p class="hint">From Mailchimp, a spreadsheet or anywhere else, up to ${MAX_IMPORT.toLocaleString("en-US")} people at a time. Anyone marked as unsubscribed in it is left out.</p></div></div></div>
+    <div class="card gap strip"><div>${checkbox("agreed", false, "These people agreed to get this newsletter")}<p class="hint">They're added right away, without an email to confirm. Adding people who didn't ask is against the law in many places, and gets your address marked as spam. Whoever unsubscribed here before isn't added again.</p></div><button class="primary">Add them</button></div></form>`);
 
 // Newsletters
 
@@ -394,13 +352,13 @@ export function newslettersPage(ctx, items, setup) {
   const { website } = ctx;
   const base = `/manage/w/${website.id}/newsletters`;
   const tz = website.timezone;
-  return shell({ ...ctx, tab: "newsletters", title: "Newsletters" }, html`<div class="narrow-list"><div class="head"><h1>Newsletters</h1><a class="button primary" href="${base}/new">New newsletter</a></div>
-  ${setup && html`<p class="note warn">You can write newsletters, but not send them yet. ${setup} <a href="/manage/w/${website.id}/settings#newsletters">Open Settings</a></p>`}
-  <div id="live-newsletters" data-live>${items.length === 0 ? html`<div class="card">No newsletters yet.</div>` : html`<div class="card list">${items.map((one) => {
+  return shell({ ...ctx, tab: "newsletters", title: "Newsletters" }, html`<div class="head"><h1>Newsletters</h1><a class="button primary" href="${base}/new">New newsletter</a></div>
+  ${setup && html`<p class="note warn">You can write newsletters, but not send them yet. ${setup} <a ${opens(website, "newsletters")}>Open Settings</a></p>`}
+  <div id="live-newsletters" data-live>${items.length === 0 ? html`<div class="card empty"><span class="tile-icon">${icon(TABS[3][2])}</span><p class="name">Write your first newsletter</p><p class="soft">Nothing goes out until you say so.</p></div>` : html`<div class="cards">${items.map((one) => {
     const [label, style] = NEWS_STATE[one.status];
-    const about = one.status === "sent" ? `${plural(one.people, "person", "people")}, ${formatTime(one.sent_at, tz)}` : one.status === "scheduled" ? formatTime(one.send_at, tz) : one.status === "sending" ? one.problem || "Being handed to Resend" : `Changed ${formatTime(one.updated_at, tz)}`;
-    return html`<div class="item"><div><a class="name" href="${base}/${one.id}">${one.subject || "No subject yet"}</a><br><span class="soft">${about}</span>${one.status === "draft" && one.problem && html`<br><span class="down">Not sent: ${one.problem}</span>`}</div><span class="state ${style}">${label}</span></div>`;
-  })}</div>`}</div></div>`);
+    const about = one.status === "sent" ? `${plural(one.people, "person", "people")}, ${formatTime(one.sent_at, tz)}` : one.status === "scheduled" ? `Goes out ${formatTime(one.send_at, tz)}` : one.status === "sending" ? one.problem || "Being handed to Resend" : `Changed ${formatTime(one.updated_at, tz)}`;
+    return html`<a class="card tile" href="${base}/${one.id}"><span class="tile-top"><span class="tile-icon">${icon(TABS[3][2])}</span><span class="state ${style}">${label}</span></span><span><span class="name">${one.subject || "No subject yet"}</span>${one.preview && html`<span class="soft">${one.preview}</span>`}</span><span class="value">${about}</span>${one.status === "draft" && one.problem && html`<span class="down">Not sent: ${one.problem}</span>`}</a>`;
+  })}${addTile(`${base}/new`, "New newsletter", "Nothing goes out until you say so.")}</div>`}</div>`);
 }
 
 export function newsletterEditor(ctx, newsletter) {
@@ -409,9 +367,9 @@ export function newsletterEditor(ctx, newsletter) {
   return shell({ ...ctx, tab: "newsletters", title: id ? subject || "Newsletter" : "New newsletter" }, html`<div class="head"><h1>${id ? subject || "No subject yet" : "New newsletter"}</h1><a href="${base}">Back to newsletters</a></div>
   ${problem && html`<p class="note bad">It wasn't sent. ${problem}</p>`}
   <div class="editor" id="news-editor" data-save="${base}/${id ?? "new"}" data-view="${base}/preview" data-upload="${base}/picture"><div>
-    <div class="card"><div class="field"><label for="news-subject">Subject</label><input id="news-subject" maxlength="200"></div>
-      <div class="field"><label for="news-preview">Preview text (optional)</label><input id="news-preview" maxlength="200"><p class="hint">Mail apps show it after the subject.</p></div></div>
-    <h2>Content</h2><div class="blocks" id="content"></div><div class="adds" id="add-block" data-label="Add"></div>
+    <div class="card two"><div class="field"><label for="news-subject">Subject</label><input id="news-subject" maxlength="200"></div>
+      <div class="field"><label for="news-preview">Preview text (optional)</label><input id="news-preview" maxlength="200" placeholder="Mail apps show it after the subject"></div></div>
+    <div class="blocks gap" id="content"></div><p class="soft above">Add a block</p><div class="palette" id="add-block" role="group" aria-label="Add a block"></div>
     <div class="save actions"><button type="button" class="primary" id="save">Save draft</button><button type="button" id="save-next">Save and go to sending</button><span class="soft" id="save-note" role="status"></span></div>
     ${id && removeBox("Delete this draft", "It's gone for good.", `${base}/${id}/remove`)}</div>
   ${stage("The newsletter", [["Computer", 680], ["Phone", 390]])}</div>
@@ -429,7 +387,7 @@ export function newsletterPage(ctx, newsletter, { setup, problem: missing, count
   const blocked = setup ?? missing ?? (count === 0 ? "Nobody has subscribed yet." : null);
   return shell({ ...ctx, tab: "newsletters", title: subject || "Newsletter" }, html`<div class="head"><h1>${subject || "No subject yet"}</h1><a href="${status === "draft" ? base : list}">${status === "draft" ? "Back to writing" : "Back to newsletters"}</a></div>
   <div class="editor"><div id="live-newsletter" data-live>${status === "draft" ? html`
-    ${blocked && html`<p class="note bad">${blocked}${setup && html` <a href="/manage/w/${website.id}/settings#newsletters">Open Settings</a>`}</p>`}
+    ${blocked && html`<p class="note bad">${blocked}${setup && html` <a ${opens(website, "newsletters")}>Open Settings</a>`}</p>`}
     <div class="card"><h2>Try it first</h2><form method="post" action="${base}/test"><div class="field"><label for="testTo">Send a test to</label><input id="testTo" name="to" type="email" value="${testTo}" required></div><button${(setup || missing) && html` disabled`}>Send a test</button></form></div>
     <div class="card gap"><h2>Send it</h2><p>It goes to <strong>${plural(count, "person", "people")}</strong>, from ${website.senderName || website.name}${website.senderEmail && ` (${website.senderEmail})`}. Once it's sent, it can't be taken back.</p>
       ${waiting > 0 && html`<p class="note warn">${plural(waiting, "new person isn't", "new people aren't")} in Resend yet and would miss it. Wait a few minutes, or schedule it. A scheduled one waits for them.</p>`}
