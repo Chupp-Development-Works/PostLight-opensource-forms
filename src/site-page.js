@@ -23,17 +23,17 @@ export const PAGE_HEADERS = {
 };
 const CLOSED = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
-const wrap = (title, head, body) => html`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>${raw(CSS)}</style>${head}</head><body>${body}</body></html>`.text;
+const wrap = (title, head, body, isPublic = false) => html`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${!isPublic && html`<meta name="robots" content="noindex">`}<title>${title}</title><style>${raw(CSS)}</style>${head}</head><body>${body}</body></html>`.text;
 
-export function siteHtml(website, title, body, { css = "", heading = title } = {}) {
+export function siteHtml(website, title, body, { css = "", heading = title, isPublic } = {}) {
   const colors = `:root{--accent:${website.accent};--on:${textOn(website.accent)}}`;
   return wrap(`${title}: ${website.name}`, html`<style>${raw(colors + css)}</style>${website.logo && html`<link rel="icon" href="/picture/${website.logo}">`}`, html`<main>
-  <div class="site">${website.logo ? html`<img src="/picture/${website.logo}" alt="${website.name}">` : website.name}</div>${heading && html`<h1>${heading}</h1>`}${body}</main>`);
+  <div class="site">${website.logo ? html`<img src="/picture/${website.logo}" alt="${website.name}">` : website.name}</div>${heading && html`<h1>${heading}</h1>`}${body}</main>`, isPublic);
 }
 
-export const sitePage = (website, title, body, status = 200) =>
-  new Response(siteHtml(website, title, body), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": CLOSED } });
+export const sitePage = (website, title, body, status = 200, options = {}) =>
+  new Response(siteHtml(website, title, body, options), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": CLOSED } });
 
 // For when it isn't known which website it's about.
 export const siteError = (title, message, status) =>

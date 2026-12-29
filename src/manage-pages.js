@@ -23,6 +23,8 @@ const MESSAGES = {
   unscheduled: "Back to a draft.",
   copied: "Here's a copy to work on.",
   "copied-form": "Here's the copy. It's closed until you switch it on.",
+  "off-web": "It's not on the web.",
+  "on-web": "It's on the web once it's sent.",
   later: "Resend couldn't be reached to let them go. Try again in a minute.",
   left: "They won't get the newsletter any more.",
 };
@@ -208,7 +210,8 @@ export function settingsPage(ctx, site, { sentTo } = {}) {
         <div class="field"><label for="welcome-subject">Subject</label><input id="welcome-subject" name="welcome-subject" value="${site.welcome.subject}" maxlength="200" placeholder="Welcome to ${site.name}"></div>
         <div class="field"><label for="welcome-text">Text</label><textarea id="welcome-text" name="welcome-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for signing up. We write once a month.">${site.welcome.text}</textarea>${MARKS}</div>
         <p class="hint">Sent right after someone confirms, with a link to unsubscribe. People you add yourself don't get it.</p>
-        <div class="actions gap"><button name="do" value="test-welcome">Save and send a test</button></div></div></fieldset></div>
+        <div class="actions gap"><button name="do" value="test-welcome">Save and send a test</button></div></div></fieldset>
+      <fieldset class="way">${toggle("archive", site.archive, "Put past newsletters on the web")}<div class="set"><p>They're on a page of their own, and each email gets a link to its page. This includes the ones you've already sent. You can take single ones off.</p>${copyBox(`${ctx.origin}/news/${website.id}`)}</div></fieldset></div>
 
     <h2 id="spam">Spam</h2>
     <div class="card"><p class="soft">A hidden field, a timer and a limit per visitor already keep most spam out. If that isn't enough, add <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener">Cloudflare Turnstile</a>, which is free. Make a widget there for the addresses above${ctx.origin.startsWith("https:") && html` and <code>${new URL(ctx.origin).hostname}</code>`}.</p>
@@ -431,6 +434,8 @@ export function newsletterPage(ctx, newsletter, { setup, problem: missing, count
       <div class="actions gap"><form method="post" action="${base}/unschedule"><button>Back to a draft</button></form><form method="post" action="${base}/send"><button data-sure="Send “${subject}” to ${plural(count, "person", "people")} now? This can't be undone."${blocked && html` disabled`}>Send now</button></form></div></div>`
     : status === "sending" ? html`<div class="card"><p class="name">Sending</p><p class="soft">It's being handed to Resend, which sends it to ${plural(newsletter.people, "person", "people")}. You can close this page.</p>${newsletter.problem && html`<p class="note warn">${newsletter.problem} It's tried again every few minutes, and never goes out twice.</p>`}</div>`
     : html`<div class="card"><p class="name">Sent to ${plural(newsletter.people, "person", "people")}</p><p class="soft">${formatTime(newsletter.sent_at, tz)}. <a href="https://resend.com/broadcasts/${newsletter.broadcast}" target="_blank" rel="noopener">See how it did in Resend</a></p></div>`}
+    ${website.archive && html`<div class="card gap"><h2>On the web</h2>${newsletter.hidden ? html`<p>This one is left off your page with past newsletters.</p>` : status === "sent" ? copyBox(`${ctx.origin}/news/${website.id}/${newsletter.id}`) : html`<p>Once it's sent, it's also on your <a href="/news/${website.id}" target="_blank">page with past newsletters</a>.</p>`}
+      <form class="gap" method="post" action="${base}/web">${newsletter.hidden ? html`<input type="hidden" name="show" value="1"><button>Put it on the web</button>` : html`<button>Leave it off</button>`}</form></div>`}
     ${status !== "draft" && html`<form class="gap" method="post" action="${base}/copy"><button>Use it as a new draft</button></form>`}</div>
   ${stage("The newsletter", [["Computer", 680], ["Phone", 390]])}</div>
   ${state("news-view", { address: `${base}/view` })}`);

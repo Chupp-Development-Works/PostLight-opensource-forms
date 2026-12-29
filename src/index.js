@@ -3,6 +3,7 @@ import sansFont from "./fonts/sans.woff2";
 import formJs from "./form.client.js";
 import { html } from "./html.js";
 import { handleManage } from "./manage.js";
+import { handleNews } from "./news.js";
 import { OutOfBudget, Resend } from "./resend.js";
 import { sendDue } from "./send.js";
 import { siteError } from "./site-page.js";
@@ -76,6 +77,11 @@ export default {
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+    const news = /^\/news\/([a-z0-9-]{1,50})(?:\/(\d{1,12}))?$/.exec(pathname);
+    if (news) {
+      await ensureSchema(env.DB);
+      return handleNews(request, env, news.slice(1));
+    }
     if (pathname === "/form.js") {
       return new Response(formJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" } });
     }

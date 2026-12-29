@@ -218,6 +218,7 @@ async function settings(route) {
     turnstileKey, turnstileSecret: turnstileKey ? text(form, "turnstileSecret") || website.turnstileSecret : "",
     senderName: text(form, "senderName"), senderEmail: text(form, "senderEmail"), replyTo: text(form, "replyTo"), address: text(form, "address"),
     welcome: { on: form.has("welcome-on"), subject: text(form, "welcome-subject").slice(0, 200).replace(/\s+/g, " "), text: text(form, "welcome-text").slice(0, 5000) },
+    archive: form.has("archive"),
     keepDays: Object.fromEntries(["inbox", "done", "archive"].map((area) => [area, Number(text(form, `keep-${area}`))])),
   };
   const testTo = text(form, "testTo");
@@ -465,13 +466,19 @@ async function newsletters({ env, db, now, url, isPost, form, data, view, websit
   const refuse = (problem) => send(pages.windowPage(view, "Not sent", pages.problemWindow(problem, here)), 400);
   const ready = setup ?? sendProblem(newsletter);
   if (action === "copy") {
-    const { id } = await db.prepare("INSERT INTO newsletters (website_id, subject, preview, blocks, status, updated_at) VALUES (?, ?, ?, ?, 'draft', ?) RETURNING id").bind(website.id, row.subject, row.preview, row.blocks, now).first();
+    const { id } = await db.prepare("INSERT INTO newsletters (website_id, subject, preview, blocks, hidden, status, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?) RETURNING id").bind(website.id, row.subject, row.preview, row.blocks, row.hidden, now).first();
     return redirect(`${base}/${id}`, "copied");
   }
   if (action === "remove" && row.status === "draft") {
     await db.prepare("DELETE FROM newsletters WHERE id = ? AND status = 'draft'").bind(row.id).run();
     await log(`Deleted the draft "${row.subject || "No subject yet"}"`);
     return redirect(base, "removed");
+  }
+  if (action === "web") {
+    const hidden = text(form, "show") === "1" ? 0 : 1;
+    await db.prepare("UPDATE newsletters SET hidden = ? WHERE id = ?").bind(hidden, row.id).run();
+    await log(`${hidden ? "Took" : "Put"} "${row.subject || "No subject yet"}" ${hidden ? "off" : "on"} the web`);
+    return redirect(row.status === "draft" ? `${here}/send` : here, hidden ? "off-web" : "on-web");
   }
   if (action === "test") {
     const to = text(form, "to");

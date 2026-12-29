@@ -3,6 +3,7 @@ import { after, test } from "node:test";
 import { install, ORIGIN, PASSWORD, stop } from "./setup.js";
 import { allowsOrigin, formProblem, isEmail, readAnswers, readDomains, readForm } from "../src/config.js";
 import { renderNewsletter, sendProblem, textOn } from "../src/email.js";
+import { createTables } from "../src/store.js";
 import { readPeople } from "../src/subscribers.js";
 import { isNewer, readChangelog } from "../src/updates.js";
 
@@ -470,6 +471,48 @@ test("a newsletter goes out once, to that website's list", async () => {
   assert.deepEqual(app.resend.broadcasts.map((one) => [one.segment_id, one.from, one.sends]), [["segment1", "Bakery <hello@bakery.test>", 1]]);
   const row = await app.one("SELECT status, people FROM newsletters");
   assert.deepEqual([row.status, row.people], ["sent", 2]);
+});
+
+test("past newsletters are on the web only if you want, and only the sent ones", async () => {
+  const app = await (await install()).website();
+  await app.subscribed("ana@x.test");
+  const page = async (path) => { const response = await app.request(path, { cookies: "" }); return [response.status, await response.text()]; };
+  const first = await app.draft({ subject: "First", blocks: [{ type: "text", text: "Hi {{name|there}}" }] });
+  await app.post(`${first}/send`);
+  assert.doesNotMatch(app.resend.broadcasts[0].html, /on the web/);
+  assert.equal((await page("/news/bakery"))[0], 404);
+  const id = first.split("/").at(-1);
+  assert.equal((await page(`/news/bakery/${id}`))[0], 404);
+
+  await app.db.prepare("UPDATE websites SET data = json_set(data, '$.archive', json('true'))").run();
+  const second = await app.draft({ subject: "Second" });
+  const secret = await app.draft({ subject: "Secret" });
+  await app.draft({ subject: "Unfinished" });
+  await app.post(`${secret}/web`);
+  for (const one of [second, secret]) await app.post(`${one}/send`);
+  assert.match(app.resend.broadcasts[1].html, new RegExp(`${ORIGIN}/news/bakery/${second.split("/").at(-1)}"`));
+  assert.doesNotMatch(app.resend.broadcasts[2].html, /on the web/);
+
+  const [, list] = await page("/news/bakery");
+  assert.deepEqual(list.match(/(?<=\d">)[^<]+(?=<\/a>)/g), ["Second", "First"]);
+  const [status, text] = await page(`/news/bakery/${id}`);
+  assert.equal(status, 200);
+  assert.match(text, /Hi there/);
+  assert.doesNotMatch(text, /nsubscribe|PO Box|\{\{/);
+  assert.equal((await page(`/news/bakery/${secret.split("/").at(-1)}`))[0], 404);
+  await app.post("/manage/new", { name: "Other", domains: "other.test", timezone: "UTC" });
+  await app.db.prepare("UPDATE websites SET data = json_set(data, '$.archive', json('true'))").run();
+  assert.equal((await page(`/news/other/${id}`))[0], 404);
+});
+
+test("a database from the first version gets what's new", async () => {
+  const app = await (await install()).website();
+  const to = await app.draft();
+  await app.db.prepare("ALTER TABLE newsletters DROP COLUMN hidden").run();
+  await Promise.all([createTables(app.db), createTables(app.db)]);
+  await createTables(app.db);
+  assert.equal((await app.one("SELECT hidden FROM newsletters")).hidden, 0);
+  assert.equal((await app.request(to)).status, 200);
 });
 
 test("a lost answer never makes it go out twice", async () => {

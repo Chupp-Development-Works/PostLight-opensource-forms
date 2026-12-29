@@ -44,6 +44,7 @@ export const WEBSITE = {
   replyTo: "",
   address: "", // A postal address, which the law asks for in newsletters.
   welcome: { on: false, subject: "", text: "" }, // Sent once someone has confirmed.
+  archive: false, // Whether past newsletters are on the web.
   keepDays: { inbox: 0, done: 0, archive: 0 },
 };
 

@@ -21,6 +21,10 @@ export const formatTime = (ms, timezone) =>
     hourCycle: "h23", timeZone: timezone, timeZoneName: "short",
   }).format(ms);
 
+// "Dec 26, 2026"
+export const formatDate = (ms, timezone) =>
+  formatter("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: timezone }).format(ms);
+
 // "Dec 26, 02:47 to 02:49 CST", without repeating what both ends share.
 export function formatRange(from, to, timezone) {
   const start = formatTime(from, timezone);

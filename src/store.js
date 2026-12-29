@@ -31,7 +31,7 @@ export function ensureSchema(db) {
   return schemaReady;
 }
 
-async function createTables(db) {
+export async function createTables(db) {
   await db.batch([
     "CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS websites (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL, segment TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL) WITHOUT ROWID",
@@ -50,13 +50,22 @@ async function createTables(db) {
     "CREATE INDEX IF NOT EXISTS subscribers_mail ON subscribers (id) WHERE mail = 1",
     "CREATE INDEX IF NOT EXISTS subscribers_welcome ON subscribers (id) WHERE mail = 2",
     "CREATE INDEX IF NOT EXISTS subscribers_sync ON subscribers (id) WHERE sync = 1",
-    "CREATE TABLE IF NOT EXISTS newsletters (id INTEGER PRIMARY KEY, website_id TEXT NOT NULL, subject TEXT NOT NULL, preview TEXT NOT NULL DEFAULT '', blocks TEXT NOT NULL, status TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL, send_at INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 0, broadcast TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', held_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS newsletters (id INTEGER PRIMARY KEY, website_id TEXT NOT NULL, subject TEXT NOT NULL, preview TEXT NOT NULL DEFAULT '', blocks TEXT NOT NULL, status TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL, send_at INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 0, broadcast TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', held_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS newsletters_website ON newsletters (website_id, id)",
     "CREATE INDEX IF NOT EXISTS newsletters_due ON newsletters (send_at) WHERE status IN ('scheduled', 'sending')",
     "CREATE TABLE IF NOT EXISTS pictures (name TEXT PRIMARY KEY, website_id TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS attempts (name TEXT PRIMARY KEY, count INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID",
   ].map((sql) => db.prepare(sql)));
+  // Columns that came later. A database made by an older version gets them here.
+  for (const [table, column] of [["newsletters", "hidden INTEGER NOT NULL DEFAULT 0"]]) {
+    const { results } = await db.prepare(`PRAGMA table_info(${table})`).all();
+    if (results.some((one) => one.name === column.split(" ")[0])) continue;
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column}`).run().catch((error) => {
+      // Another request was a moment faster.
+      if (!/duplicate column/i.test(error.message)) throw error;
+    });
+  }
 }
 
 // Settings

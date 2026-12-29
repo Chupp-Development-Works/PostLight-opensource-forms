@@ -85,7 +85,7 @@ const SITE_DARK = html`<style>
 
 export const mailButton = (website, link, text) => html`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px"><tr><td bgcolor="${website.accent}" style="background:${website.accent};border-radius:8px"><a href="${link}" style="display:inline-block;padding:13px 26px;font:600 16px/22px ${FONT};color:${textOn(website.accent)};text-decoration:none">${text}</a></td></tr></table>`;
 
-export function siteLetter(website, { origin, subject, peek, body, footer }) {
+export function siteLetter(website, { origin, subject, peek, body, footer, address = website.address }) {
   return html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${subject}</title>${SITE_DARK}</head>
 <body class="page" style="margin:0;padding:0;background:#f1f2f5">${peek && peekLine(peek)}
@@ -95,7 +95,7 @@ export function siteLetter(website, { origin, subject, peek, body, footer }) {
     <div class="ink" style="margin:0 0 28px;font:600 18px/26px ${FONT};color:#16181d">${website.logo ? html`<img class="logo" src="${origin}/picture/${website.logo}" alt="${website.name}" height="44" style="display:block;height:44px;width:auto;border:0">` : website.name}</div>
     ${body}
   </td></tr>
-  <tr><td class="soft pad" align="center" style="padding:24px 40px 0;font:13px/21px ${FONT};color:#626a78">${footer}${website.address && html`<br><span style="white-space:pre-line">${website.address}</span>`}</td></tr>
+  <tr><td class="soft pad" align="center" style="padding:24px 40px 0;font:13px/21px ${FONT};color:#626a78">${footer}${address && html`<br><span style="white-space:pre-line">${address}</span>`}</td></tr>
 </table></td></tr></table></body></html>`.text;
 }
 
@@ -233,15 +233,24 @@ export function renderNewsletter(website, newsletter, { origin, isLive = false }
   return renderLetter(website, newsletter, {
     origin, fill: isLive ? byResend : (other) => other,
     why: signedUp(website),
-    leave: isLive ? "{{{RESEND_UNSUBSCRIBE_URL}}}" : `${origin}/unsubscribe/preview`,
+    links: [
+      website.archive && !newsletter.hidden && ["Read it on the web", `${origin}/news/${website.id}${isLive ? `/${newsletter.id}` : ""}`],
+      ["Unsubscribe", isLive ? "{{{RESEND_UNSUBSCRIBE_URL}}}" : `${origin}/unsubscribe/preview`],
+    ],
   });
 }
 
-// A few paragraphs to one person, written in the manager.
-export const renderNote = (website, { subject, text }, { name, ...options }) =>
-  renderLetter(website, { subject, preview: "", blocks: [{ type: "text", text }] }, { ...options, fill: (other) => firstName(name) || other });
+// The same on a page. There's no reader to greet by name or to unsubscribe, and
+// the postal address stays out of search engines.
+export const renderForWeb = (website, newsletter, { origin, sent, list, signUp }) =>
+  renderLetter(website, newsletter, { origin, fill: (other) => other, why: `Sent ${sent}`, links: [signUp && ["Get the next one by email", signUp], ["More from us", list]], address: "" }).html;
 
-function renderLetter(website, { subject, preview, blocks }, { origin, fill, why, leave }) {
+// A few paragraphs to one person, written in the manager.
+export const renderNote = (website, { subject, text }, { name, leave, ...options }) =>
+  renderLetter(website, { subject, preview: "", blocks: [{ type: "text", text }] }, { ...options, links: [leave && ["Unsubscribe", leave]], fill: (other) => firstName(name) || other });
+
+function renderLetter(website, { subject, preview, blocks }, { origin, fill, why, links, address = website.address }) {
+  const shown = links.filter(Boolean);
   const lines = blocks.map((block) => {
     if (block.type === "line") return "---";
     if (block.type === "picture") return block.alt && `[${block.alt}]`;
@@ -250,11 +259,12 @@ function renderLetter(website, { subject, preview, blocks }, { origin, fill, why
   }).filter(Boolean);
   return {
     subject,
-    text: [...lines, "---", why, leave && `Unsubscribe: ${leave}`, website.address].filter(Boolean).join("\n\n"),
+    text: [...lines, "---", why, ...shown.map(([label, link]) => `${label}: ${link}`), address].filter(Boolean).join("\n\n"),
     html: siteLetter(website, {
       origin, subject, peek: noBraces(preview),
       body: html`${blocks.map((block) => renderBlock(block, website, { origin, fill }))}`,
-      footer: html`${why}${leave && html`<br><a href="${leave}" style="color:#626a78;text-decoration:underline">Unsubscribe</a>`}`,
+      address,
+      footer: html`${why}${shown.length > 0 && html`<br>`}${shown.map(([label, link], i) => html`${i > 0 && " · "}<a href="${link}" style="color:#626a78;text-decoration:underline">${label}</a>`)}`,
     }),
   };
 }
