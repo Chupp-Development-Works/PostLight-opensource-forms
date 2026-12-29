@@ -1,3 +1,4 @@
+import { choicesOf } from "./config.js";
 import { textOn } from "./email.js";
 import { html } from "./html.js";
 
@@ -19,32 +20,57 @@ ${root}{--pl-accent:var(--postlight-accent,${website.accent});--pl-on:var(--post
 .pl button{justify-self:start;font:inherit;font-weight:600;padding:.72em 1.6em;border:0;border-radius:var(--pl-radius);background:var(--pl-accent);color:var(--pl-on);cursor:pointer}.pl button:hover{filter:brightness(1.08)}.pl button:disabled{opacity:.6;cursor:default}
 .pl :focus-visible{outline:3px solid var(--pl-accent);outline-offset:2px}.pl-done{margin:0;white-space:pre-line;font:inherit;font-weight:600;font-size:1.1em}.pl-done:focus{outline:0}`;
 
+// The part of a selector that's true while a field should show, or "" if it always
+// does. A field that waits for one that's hidden itself stays hidden too.
+function whenShown(form, field) {
+  const source = field.when && form.fields.slice(0, form.fields.indexOf(field)).find((one) => one.id === field.when.field);
+  const picks = source ? choicesOf(source).flatMap((choice, i) => (field.when.is.includes(choice) ? [`[data-pick="${source.id}-${i}"]:checked`] : [])) : [];
+  return picks.length ? `${whenShown(form, source)}:has(${picks.join(",")})` : "";
+}
+
+// Shows and hides fields with CSS alone, so it works without a script too. A
+// browser that doesn't know :has() shows them all, and the server then leaves
+// out what shouldn't have been asked.
+export function whenCss(form, root) {
+  const rules = form.fields.flatMap((field) => {
+    const shown = whenShown(form, field);
+    return shown ? [`${root}:not(${shown}) [data-if="${field.id}"]{display:none}`] : [];
+  });
+  return rules.length ? `@supports selector(:has(*)){${rules.join("")}}` : "";
+}
+
+// Marks the choices that other fields wait for.
+const picker = (form, field) => (form.fields.some((one) => one.when?.field === field.id) ? (i) => html` data-pick="${field.id}-${i}"` : () => "");
+
 const AUTOFILL = { name: "name", email: "email", tel: "tel", url: "url" };
 const INPUT = { name: "text", text: "text", email: "email", tel: "tel", url: "text", number: "number", date: "date" };
 
 const checked = (is) => is && html` checked`;
 
-function drawField(field, values, problem) {
+function drawField(field, values, problem, pick) {
   const id = `pl-${field.id}`;
   const about = [field.help && `${id}-help`, `${id}-problem`].filter(Boolean).join(" ");
   const label = html`${field.label}${!field.required && html` <i>(optional)</i>`}`;
   const notes = html`${field.help && html`<p class="help" id="${id}-help">${field.help}</p>`}<p class="problem" id="${id}-problem" data-problem="${field.id}"${!problem && html` hidden`}>${problem}</p>`;
-  const must = field.required && html` required`;
+  // The browser would refuse to send a form with an empty field that's hidden, so
+  // the server checks those.
+  const must = field.required && (field.when ? html` aria-required="true"` : html` required`);
+  const only = field.when && html` data-if="${field.id}"`;
   const wrong = problem && html` aria-invalid="true"`;
   const size = field.half ? "half" : "";
   const has = (option) => values.includes(option);
 
   if (field.type === "check") {
-    return html`<div class="${size}"><label class="choice"><input type="checkbox" name="${field.id}" value="Yes" aria-describedby="${about}"${must}${wrong}${checked(values.length > 0)}><span>${label}</span></label>${notes}</div>`;
+    return html`<div class="${size}"${only}><label class="choice"><input type="checkbox" name="${field.id}" value="Yes"${pick(0)} aria-describedby="${about}"${must}${wrong}${checked(values.length > 0)}><span>${label}</span></label>${notes}</div>`;
   }
   if (field.type === "radio" || field.type === "checks") {
     const type = field.type === "radio" ? "radio" : "checkbox";
-    return html`<fieldset class="${size}" aria-describedby="${about}"><legend class="label">${label}</legend>${field.options.map((option) => html`<label class="choice"><input type="${type}" name="${field.id}" value="${option}"${type === "radio" && must}${wrong}${checked(has(option))}><span>${option}</span></label>`)}${notes}</fieldset>`;
+    return html`<fieldset class="${size}"${only} aria-describedby="${about}"><legend class="label">${label}</legend>${field.options.map((option, i) => html`<label class="choice"><input type="${type}" name="${field.id}" value="${option}"${pick(i)}${type === "radio" && !field.when && must}${wrong}${checked(has(option))}><span>${option}</span></label>`)}${notes}</fieldset>`;
   }
   const shared = html` id="${id}" name="${field.id}" aria-describedby="${about}"${must}${wrong}`;
-  return html`<div class="${size}"><label class="label" for="${id}">${label}</label>${
+  return html`<div class="${size}"${only}><label class="label" for="${id}">${label}</label>${
     field.type === "textarea" ? html`<textarea${shared} maxlength="5000" placeholder="${field.placeholder}">${values[0]}</textarea>`
-    : field.type === "select" ? html`<select${shared}><option value="">Choose…</option>${field.options.map((option) => html`<option${has(option) && html` selected`}>${option}</option>`)}</select>`
+    : field.type === "select" ? html`<select${shared}><option value="">Choose…</option>${field.options.map((option, i) => html`<option${pick(i)}${has(option) && html` selected`}>${option}</option>`)}</select>`
     : html`<input type="${INPUT[field.type]}"${shared}${AUTOFILL[field.type] && html` autocomplete="${AUTOFILL[field.type]}"`}${field.type === "url" && html` inputmode="url"`}${field.type === "number" && html` step="any"`} maxlength="500" placeholder="${field.placeholder}" value="${values[0]}">`
   }${notes}</div>`;
 }
@@ -52,7 +78,7 @@ function drawField(field, values, problem) {
 // `turnstile` is where Cloudflare's check goes, if the website uses it.
 export function drawForm(form, { action, values = {}, subscribe = false, problems = {}, problem = "", turnstile = "", opened = "" }) {
   return html`<form class="pl" method="post" action="${action}" accept-charset="utf-8">
-  ${form.fields.map((field) => drawField(field, values[field.id] ?? [], problems[field.id]))}
+  ${form.fields.map((field) => drawField(field, values[field.id] ?? [], problems[field.id], picker(form, field)))}
   ${form.subscribe === "ask" && html`<div><label class="choice"><input type="checkbox" name="_subscribe" value="1"${checked(subscribe)}><span>${form.subscribeLabel}</span></label></div>`}
   <div class="empty" aria-hidden="true"><label>Leave this empty <input name="_leave_empty" tabindex="-1" autocomplete="off"></label></div>${opened && html`<input type="hidden" name="_opened" value="${opened}">`}
   ${turnstile}<p class="problem" role="alert" data-problem="_form"${!problem && html` hidden`}>${problem}</p>
@@ -62,20 +88,24 @@ export function drawForm(form, { action, values = {}, subscribe = false, problem
 // A form for people who'd rather write the HTML themselves. Plain, without
 // classes, and it works without any script.
 export function plainHtml(form, website, origin) {
-  const needs = (field) => (field.required ? " required" : "");
+  const needs = (field) => (field.required && !field.when ? " required" : "");
+  const only = (field) => (field.when ? ` data-if="${field.id}"` : "");
   const q = (value) => html`${value}`.text;
+  const css = whenCss(form, `form[action$="/f/${form.id}"]`);
   const fields = form.fields.map((field) => {
-    if (field.type === "check") return `  <label><input type="checkbox" name="${field.id}" value="Yes"${needs(field)}> ${q(field.label)}</label>`;
+    const pick = (i) => html`${picker(form, field)(i)}`.text;
+    if (field.type === "check") return `  <label${only(field)}><input type="checkbox" name="${field.id}" value="Yes"${pick(0)}${needs(field)}> ${q(field.label)}</label>`;
     if (field.type === "radio" || field.type === "checks") {
       const type = field.type === "radio" ? "radio" : "checkbox";
-      return `  <fieldset>\n    <legend>${q(field.label)}</legend>\n${field.options.map((option) => `    <label><input type="${type}" name="${field.id}" value="${q(option)}"${type === "radio" ? needs(field) : ""}> ${q(option)}</label>`).join("\n")}\n  </fieldset>`;
+      return `  <fieldset${only(field)}>\n    <legend>${q(field.label)}</legend>\n${field.options.map((option, i) => `    <label><input type="${type}" name="${field.id}" value="${q(option)}"${pick(i)}${type === "radio" ? needs(field) : ""}> ${q(option)}</label>`).join("\n")}\n  </fieldset>`;
     }
-    if (field.type === "select") return `  <label>${q(field.label)}\n    <select name="${field.id}"${needs(field)}>\n      <option value="">Choose…</option>\n${field.options.map((option) => `      <option>${q(option)}</option>`).join("\n")}\n    </select>\n  </label>`;
-    if (field.type === "textarea") return `  <label>${q(field.label)}\n    <textarea name="${field.id}"${needs(field)}></textarea>\n  </label>`;
-    return `  <label>${q(field.label)}\n    <input type="${INPUT[field.type]}" name="${field.id}"${needs(field)}>\n  </label>`;
+    if (field.type === "select") return `  <label${only(field)}>${q(field.label)}\n    <select name="${field.id}"${needs(field)}>\n      <option value="">Choose…</option>\n${field.options.map((option, i) => `      <option${pick(i)}>${q(option)}</option>`).join("\n")}\n    </select>\n  </label>`;
+    if (field.type === "textarea") return `  <label${only(field)}>${q(field.label)}\n    <textarea name="${field.id}"${needs(field)}></textarea>\n  </label>`;
+    return `  <label${only(field)}>${q(field.label)}\n    <input type="${INPUT[field.type]}" name="${field.id}"${needs(field)}>\n  </label>`;
   });
   return [
     `<form method="post" action="${origin}/f/${form.id}">`,
+    ...(css ? [`  <style>${css}</style>`] : []),
     ...fields,
     ...(form.subscribe === "ask" ? [`  <label><input type="checkbox" name="_subscribe" value="1"> ${q(form.subscribeLabel)}</label>`] : []),
     '  <input name="_leave_empty" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">',

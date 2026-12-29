@@ -563,6 +563,35 @@ if (formRoot) {
   const { changed, save, start } = editor(formRoot, () => ({ name: $("form-name").value, open: document.querySelector("[name=form-open]").checked, form }));
   const hasOptions = (type) => ["select", "radio", "checks"].includes(type);
 
+  // "Only show it sometimes". It lists the questions above the field, so it's
+  // drawn again whenever one of those changes.
+  const whens = new Map();
+  function drawWhen(field) {
+    const place = whens.get(field);
+    if (!field.when) return place.replaceChildren();
+    const above = form.fields.slice(0, form.fields.indexOf(field)).filter((one) => hasOptions(one.type) || one.type === "check");
+    if (above.length === 0) return place.replaceChildren(make("p", { class: "hint" }, "Put a dropdown, a choice or a checkbox above this field first. Then you can choose here which answer makes it show."));
+    const source = above.find((one) => one.id === field.when.field);
+    const id = `in-${++ids}`;
+    const question = make("select", { id }, make("option", { value: "" }, "Choose a question"), ...above.map((one) => make("option", { value: one.id, selected: one === source }, one.label || types[one.type])));
+    question.addEventListener("change", () => {
+      const chosen = above.find((one) => one.id === question.value);
+      field.when = { field: question.value, is: chosen?.type === "check" ? ["Yes"] : [] };
+      changed();
+      drawWhen(field);
+    });
+    const answers = source?.type === "check" ? make("p", { class: "hint" }, "It shows once that's ticked.") : source && make("fieldset", {}, make("legend", {}, "is"), make("div", { class: "checks" }, ...source.options.map((option) => {
+      const box = make("input", { type: "checkbox", checked: field.when.is.includes(option) });
+      box.addEventListener("change", () => {
+        field.when.is = source.options.filter((one) => (one === option ? box.checked : field.when.is.includes(one)));
+        changed();
+      });
+      return make("label", { class: "choice" }, box, make("span", {}, option));
+    })));
+    place.replaceChildren(make("div", { class: "field" }, make("label", { for: id }, "Show it when"), question), answers ?? "");
+  }
+  const drawWhens = () => { for (const field of form.fields) drawWhen(field); };
+
   function drawField(field) {
     const kind = make("select", { "aria-label": "Kind of field" }, ...Object.entries(types).map(([value, label]) => make("option", { value, selected: value === field.type }, label)));
     kind.addEventListener("change", () => {
@@ -570,6 +599,7 @@ if (formRoot) {
       if (hasOptions(field.type)) field.options ??= ["First choice", "Second choice"];
       changed();
       block.replaceWith(drawField(field));
+      drawWhens();
     });
     const block = make("div", { class: "block" },
       make("div", { class: "block-head" }, grip(field.label || "this field"), make("span", { class: "kind" }, kind), removeButton(field.label || "this field", () => {
@@ -577,25 +607,44 @@ if (formRoot) {
         changed();
         drawAll();
       })),
-      input(field, "label", field.type === "check" ? "Text next to the checkbox" : "Label", changed, { maxlength: "200" }));
+      input(field, "label", field.type === "check" ? "Text next to the checkbox" : "Label", () => { changed(); drawWhens(); }, { maxlength: "200" }));
     if (hasOptions(field.type)) {
       const id = `in-${++ids}`;
       const box = make("textarea", { id, rows: String(Math.max(3, field.options.length + 1)) });
       box.value = field.options.join("\n");
       box.addEventListener("input", () => {
+        const before = field.options;
         field.options = box.value.split("\n").map((line) => line.trim()).filter(Boolean);
+        // Fields that wait for an answer keep up when you reword it.
+        const isReworded = before.length === field.options.length;
+        for (const { when } of form.fields) {
+          if (when?.field === field.id) when.is = when.is.flatMap((one) => (field.options.includes(one) ? one : isReworded ? field.options[before.indexOf(one)] ?? [] : []));
+        }
         changed();
+        drawWhens();
       });
       block.append(make("div", { class: "field" }, make("label", { for: id }, "Choices, one on each line"), box));
     }
-    block.append(make("div", { class: "checks" }, check(field, "required", "Has to be filled in", changed), check(field, "half", "Half width", changed)));
+    const state = { isOn: Boolean(field.when) };
+    const sometimes = check(state, "isOn", "Only show it sometimes", () => {
+      if (state.isOn) field.when = { field: "", is: [] };
+      else delete field.when;
+      changed();
+      drawWhen(field);
+    });
+    block.append(make("div", { class: "checks" }, check(field, "required", "Has to be filled in", changed), check(field, "half", "Half width", changed), sometimes));
+    const place = make("div", { class: "when" });
+    whens.set(field, place);
+    block.append(place);
     const more = make("details", { class: "more", open: Boolean(field.help || field.placeholder) }, make("summary", {}, "More"), input(field, "help", "Hint below the field", changed, { maxlength: "300" }));
     if (!hasOptions(field.type) && !["check", "date"].includes(field.type)) more.append(input(field, "placeholder", "Example inside the empty field", changed, { maxlength: "120" }));
     block.append(more);
     return block;
   }
   function drawAll() {
+    whens.clear();
     list.replaceChildren(...form.fields.map(drawField));
+    drawWhens();
     for (const button of $("add-field").children) button.disabled = form.fields.length >= maxFields;
   }
   sortable(list, (from, to) => {

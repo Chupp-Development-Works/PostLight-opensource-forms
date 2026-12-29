@@ -109,6 +109,8 @@ export const FIELD_TYPES = {
   check: "Checkbox",
 };
 export const hasOptions = (type) => ["select", "radio", "checks"].includes(type);
+// What someone can answer to a field that others may depend on.
+export const choicesOf = (field) => (field.type === "check" ? ["Yes"] : field.options ?? []);
 
 export const SUBSCRIBE = ["off", "ask", "always"];
 
@@ -164,6 +166,8 @@ export function readForm(given) {
       ...(text(field?.placeholder, 120) && !hasOptions(type) && type !== "check" && type !== "date" && { placeholder: text(field.placeholder, 120) }),
       ...(field?.half === true && { half: true }),
       ...(hasOptions(type) && { options: [...new Set((Array.isArray(field?.options) ? field.options : []).map((option) => text(option, 120)).filter(Boolean))].slice(0, 60) }),
+      // Only shown after one of these answers to a field above it.
+      ...(field?.when && { when: { field: text(field.when.field, 40), is: (Array.isArray(field.when.is) ? field.when.is : []).map((one) => text(one, 120)).filter(Boolean).slice(0, 60) } }),
     };
   });
   return {
@@ -185,6 +189,8 @@ export function formProblem(name, form) {
   for (const field of form.fields) {
     if (!field.label) return `Give every field a label. One ${FIELD_TYPES[field.type].toLowerCase()} field has none.`;
     if (hasOptions(field.type) && field.options.length === 0) return `Add the choices for "${field.label}".`;
+    const problem = field.when && whenProblem(form.fields, field);
+    if (problem) return problem;
   }
   if (form.redirect && !isHttpUrl(form.redirect)) return "The page to go to afterwards must start with https:// or http://.";
   if (form.subscribe !== "off" && !form.fields.some((field) => field.type === "email")) return "A form that signs people up needs an email field.";
@@ -192,12 +198,33 @@ export function formProblem(name, form) {
   return null;
 }
 
+function whenProblem(fields, field) {
+  const source = fields.find((one) => one.id === field.when.field);
+  const choices = source ? choicesOf(source) : [];
+  if (choices.length === 0) return `Choose the question that "${field.label}" depends on.`;
+  if (fields.indexOf(source) >= fields.indexOf(field)) return `"${field.label}" depends on "${source.label}", so it has to come after it.`;
+  if (field.when.is.length === 0) return `Choose the answers that make "${field.label}" show.`;
+  const gone = field.when.is.find((one) => !choices.includes(one));
+  return gone ? `"${field.label}" waits for the answer "${gone}", but "${source.label}" doesn't have that any more.` : null;
+}
+
+// The fields someone got to see. One can only depend on a field above it, so
+// going through them once is enough.
+function shownFields(form, get) {
+  const answers = new Map();
+  return form.fields.filter((field) => {
+    const isShown = !field.when || (answers.get(field.when.field) ?? []).some((one) => field.when.is.includes(one));
+    if (isShown) answers.set(field.id, field.type === "check" && get(field.id).some(Boolean) ? ["Yes"] : get(field.id).map((one) => String(one).trim()));
+    return isShown;
+  });
+}
+
 // What someone sent, checked against the form. `get(id)` returns a list of
 // strings. Gives back the answers to keep, and a message for each wrong field.
 export function readAnswers(form, get) {
   const answers = [];
   const problems = {};
-  for (const field of form.fields) {
+  for (const field of shownFields(form, get)) {
     const values = get(field.id).map((value) => String(value).replace(/\r\n/g, "\n").trim()).filter(Boolean);
     let value = field.type === "checks" ? [...new Set(values)] : values[0] ?? "";
     if (field.type === "check") value = value ? "Yes" : "";

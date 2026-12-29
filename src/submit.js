@@ -1,5 +1,5 @@
 import { allowsOrigin, answerText, readAnswers } from "./config.js";
-import { drawForm, formCss } from "./form-view.js";
+import { drawForm, formCss, whenCss } from "./form-view.js";
 import { html } from "./html.js";
 import { forward } from "./notify.js";
 import { setupProblem } from "./resend.js";
@@ -20,7 +20,7 @@ const json = (data, status, origin) =>
 async function definition(form, website, url) {
   return Response.json({
     html: drawForm(form, { action: `${url.origin}/f/${form.id}`, turnstile: website.turnstileKey && html`<slot name="turnstile"></slot>` }).text,
-    css: formCss(website, ":host") + ":host{display:block}",
+    css: `${formCss(website, ":host")}:host{display:block}${whenCss(form, ".pl")}`,
     turnstile: website.turnstileKey || null,
   }, { headers: { "Cache-Control": "public, max-age=60", "Access-Control-Allow-Origin": "*" } });
 }
@@ -28,7 +28,7 @@ async function definition(form, website, url) {
 // The form on a page of its own, for a link or a QR code.
 export function formPageHtml(form, website, state = {}) {
   const turnstile = website.turnstileKey && html`<div class="cf-turnstile" data-sitekey="${website.turnstileKey}"></div>`;
-  return siteHtml(website, form.name, html`${drawForm(form, { action: `/f/${form.id}`, turnstile, ...state })}${website.turnstileKey && !state.isPreview && html`<script src="${TURNSTILE}/turnstile/v0/api.js" async defer></script>`}`, { css: formCss(website, "main") });
+  return siteHtml(website, form.name, html`${drawForm(form, { action: `/f/${form.id}`, turnstile, ...state })}${website.turnstileKey && !state.isPreview && html`<script src="${TURNSTILE}/turnstile/v0/api.js" async defer></script>`}`, { css: formCss(website, "main") + whenCss(form, ".pl") });
 }
 
 function formPage(form, website, state, status = 200) {

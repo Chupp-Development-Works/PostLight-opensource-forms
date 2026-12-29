@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { install, ORIGIN, PASSWORD, stop } from "./setup.js";
-import { allowsOrigin, isEmail, readAnswers, readDomains, readForm } from "../src/config.js";
+import { allowsOrigin, formProblem, isEmail, readAnswers, readDomains, readForm } from "../src/config.js";
 import { renderNewsletter, sendProblem, textOn } from "../src/email.js";
 import { readPeople } from "../src/subscribers.js";
 import { isNewer, readChangelog } from "../src/updates.js";
@@ -38,6 +38,33 @@ test("answers are checked against the form", () => {
   assert.deepEqual(Object.keys(read({ c: "z", m: ["x", "q"], n: "1e" }).problems), ["e", "c", "m", "n"]);
   assert.deepEqual(read({ e: " a@b.co ", c: "a", m: ["y", "x"], n: "-1.5" }), { problems: {}, answers: [
     { id: "e", label: "E", type: "email", value: "a@b.co" }, { id: "c", label: "C", type: "radio", value: "a" }, { id: "m", label: "M", type: "checks", value: ["y", "x"] }, { id: "n", label: "N", type: "number", value: "-1.5" }] });
+});
+
+const EVENT = { fields: [
+  { id: "topic", type: "select", label: "Topic", options: ["Order", "Catering"] },
+  { id: "event", type: "radio", label: "Event", options: ["Wedding", "Other"], required: true, when: { field: "topic", is: ["Catering"] } },
+  { id: "which", type: "text", label: "Which", required: true, when: { field: "event", is: ["Other"] } },
+  { id: "terms", type: "check", label: "Terms", when: { field: "event", is: ["Wedding", "Other"] } },
+] };
+
+test("a field that depends on an answer only counts when it was shown", () => {
+  const form = readForm(EVENT);
+  assert.equal(formProblem("Event", form), null);
+  const read = (data) => { const { answers, problems } = readAnswers(form, (id) => [data[id] ?? []].flat()); return [answers.map((one) => one.id), Object.keys(problems)]; };
+  assert.deepEqual(read({ topic: "Order" }), [["topic"], []]);
+  assert.deepEqual(read({ topic: "Catering" }), [["topic"], ["event"]]);
+  assert.deepEqual(read({ topic: "Catering", event: "Other" }), [["topic", "event"], ["which"]]);
+  // Filled in, and then the first answer was changed back. All of what hung on it goes.
+  assert.deepEqual(read({ topic: "Order", event: "Other", which: "Picnic", terms: "Yes" }), [["topic"], []]);
+});
+
+test("a field can only wait for an answer that exists, above it", () => {
+  const problem = (change) => { const form = structuredClone(EVENT); change(form.fields); return formProblem("Event", readForm(form)); };
+  assert.match(problem((fields) => fields.reverse()), /has to come after/);
+  assert.match(problem((fields) => fields.shift()), /Choose the question that "Event"/);
+  assert.match(problem((fields) => { fields[0].options[1] = "Parties"; }), /"Catering", but "Topic"/);
+  assert.match(problem((fields) => { fields[1].when.is = []; }), /Choose the answers/);
+  assert.match(problem((fields) => { fields[1].when = { field: "event", is: ["Other"] }; }), /has to come after/);
 });
 
 const SITE = { name: "Bakery", accent: "#2456c4", address: "PO Box 1", logo: "" };
