@@ -712,7 +712,7 @@ if (formRoot) {
       drawWhen(field);
     });
     block.append(make("div", { class: "checks" }, check(field, "required", "Has to be filled in", changed), check(field, "half", "Half width", changed), sometimes));
-    const place = make("div", { class: "when" });
+    const place = make("div", { class: "only-if" });
     whens.set(field, place);
     block.append(place);
     const more = make("details", { class: "more", open: Boolean(field.help || field.placeholder) }, make("summary", {}, "More"), input(field, "help", "Hint below the field", changed, { maxlength: "300" }));

@@ -68,7 +68,7 @@ export async function sendConfirmation(db, resend, website, row, now) {
 // it fails, so two runs at once can't send it twice.
 export async function sendWelcome(db, resend, website, { id }, now) {
   const row = await db.prepare("UPDATE subscribers SET mail = 0 WHERE id = ? AND mail = 2 RETURNING *").bind(id).first();
-  if (!website.welcome.on || row?.status !== "active") return true;
+  if (!row || !website.welcome.on) return true; // Leaving takes the mark away as well.
   const result = await resend.call("POST", "/emails", { to: [row.email], ...welcomeEmail(website, { origin: row.origin, name: row.name, leave: `${row.origin}/unsubscribe/${row.token}` }) });
   if (!result.ok) return setAside(db, "mail", { id, mail: 2 }, result, now);
   await db.prepare("UPDATE subscribers SET problem = '' WHERE id = ? AND sync = 0").bind(id).run();

@@ -8,18 +8,19 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chupp-Development-Works/PostLight-opensource-forms)
 
-![The form editor, with the form as visitors see it on the right](docs/forms.png)
+![Adding a question that only shows for catering, a visitor answering it on a bakery's website, the answer in the inbox, and a newsletter going out to 214 people](docs/demo.gif)
 
 ## Contents
 
 - [What it does](#what-it-does)
 - [Install](#install): [which way to choose](#which-way-to-choose), [first steps](#first-steps)
 - [Sign-in](#sign-in): [Cloudflare](#cloudflare), [Google](#google), [Discord](#discord), [people](#people)
-- [Forms](#forms): [put one on your website](#put-a-form-on-your-website), [match your design](#match-your-design), [your own HTML](#your-own-html), [spam](#spam)
+- [Forms](#forms): [fields that only show sometimes](#fields-that-only-show-sometimes), [automatic reply](#automatic-reply), [put one on your website](#put-a-form-on-your-website), [match your design](#match-your-design), [your own HTML](#your-own-html), [spam](#spam)
 - [Answers](#answers): [by email](#get-new-answers-by-email), [automations](#send-answers-to-an-automation)
-- [Subscribers](#subscribers)
-- [Newsletters](#newsletters): [set up](#set-up-newsletters), [write](#write-one), [send](#send-it)
+- [Subscribers](#subscribers): [welcome email](#welcome-email)
+- [Newsletters](#newsletters): [set up](#set-up-newsletters), [write](#write-one), [send](#send-it), [past ones on the web](#past-newsletters-on-the-web)
 - [Use your own domain](#use-your-own-domain)
+- [Back up and move](#back-up-and-move)
 - [Update Postlight](#update-postlight)
 - [Troubleshooting](#troubleshooting)
 - [Work on it locally](#work-on-it-locally)
@@ -29,16 +30,19 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 ## What it does
 
 - Builds forms with 12 kinds of fields, sorted by drag and drop, with a live view
+- Shows a field only after a certain answer, such as "How many people?" after "Catering"
 - Puts a form on any website with one script tag, in that website's own font and text color. A plain HTML form works too, with no script at all.
 - Gives every form a page of its own, for a link or a QR code
 - Collects answers in an inbox with search, filters, and areas for Done, Archive and Spam
-- Sends new answers to your email, Discord, Slack or any webhook
+- Sends new answers to your email, Discord, Slack or any webhook, and an automatic reply to whoever wrote
 - Keeps spam out with a hidden field, a timer, limits per visitor and, if you want, Cloudflare Turnstile. What it catches goes to Spam, so nothing is lost by mistake.
-- Signs people up for your newsletter, and asks them to confirm by email first
+- Signs people up for your newsletter, asks them to confirm by email first, and then welcomes them
 - Builds newsletters from headings, text, pictures and buttons, and sends them now or on a schedule
+- Puts past newsletters on the web, if you want
 - Handles unsubscribing, and never adds someone back who left
 - Keeps several websites apart, each with its own name, logo, color and list
 - Lets you invite people, who sign in with Cloudflare, Google or Discord
+- Saves everything to one file, and puts it back in this copy or another one
 - Tells you when there's a newer version
 
 ## Install
@@ -151,12 +155,30 @@ Removing someone signs them out right away.
 
 On the **Forms** tab, select **New form**. The view on the right follows as you type.
 
+![The form editor, with the form as visitors see it on the right](docs/forms.png)
+
 - **Fields.** Name, email, short and long text, phone, web address, number, date, dropdown, choose one, choose several, and a checkbox. Drag one by its dots to move it, or focus the dots and use the arrow keys.
 - **Newsletter.** Off, a checkbox people can tick, or a form that's only for signing up. People always [confirm by email](#subscribers).
 - **After sending.** Show a message, or send people to a page of yours.
+- **Email them to.** Sends this form's answers to an address of its own, such as one for orders and one for questions.
 - **Takes answers.** Switch it off to close the form. It disappears from your website.
+- **Make a copy.** For a form that's almost the same. The copy is closed until you switch it on.
 
 Changes reach your website within a minute. You don't have to paste anything again.
+
+### Fields that only show sometimes
+
+Tick **Only show it sometimes** on a field, then choose a dropdown, choice or checkbox above it and the answers that make it show. You can try it in the live view.
+
+- A field can depend on one that only shows sometimes itself.
+- If someone fills in a field and then changes the answer it depends on, what they wrote there isn't sent.
+- When you reword an answer, the fields that wait for it keep up.
+
+### Automatic reply
+
+Switch on **Send an automatic reply** to write back to everyone who fills in the form. It needs an email field, and [Resend](#set-up-newsletters).
+
+It holds only what you wrote, plus their first name if you like. What visitors type is never in it, so nobody can use your form to send their own text to a stranger. One address gets at most three a day.
 
 ### Put a form on your website
 
@@ -239,7 +261,7 @@ You need a domain on your Cloudflare account. A `workers.dev` address can't send
 3. In Postlight, open **Settings** and find **Where new answers go**. Enter the address you verified under **Email to**, and any address on the domain from step 1 under **Email from**. It doesn't need a mailbox.
 4. Select **Save and send a test**, then check your inbox and your spam folder.
 
-Replying to the email goes straight to the person who filled in the form. Answers are always saved first, so one that fails to send isn't lost. It's marked "Not sent on", with the reason.
+Replying to the email goes straight to the person who filled in the form. Answers are always saved first, so one that fails to send isn't lost. It's marked "Not all sent", with the reason.
 
 ### Send answers to an automation
 
@@ -274,11 +296,15 @@ Someone who signs up gets an email with a link. The link opens a page with a but
 
 **Download** saves everyone with the dates they signed up and confirmed.
 
+### Welcome email
+
+Under **Settings**, **Newsletters**, switch on **Welcome new subscribers by email**. It goes out once, right after someone confirms. People you add yourself don't get it.
+
 ## Newsletters
 
 ### Set up newsletters
 
-Cloudflare's own email service doesn't allow newsletters, so they go out through [Resend](https://resend.com). Postlight keeps your list and tells Resend about it. As of December 2026, Resend's free plan covers 1,000 subscribers, newsletters for 3 websites, and 100 confirmations and tests a day.
+Cloudflare's own email service doesn't allow newsletters, so they go out through [Resend](https://resend.com). Postlight keeps your list and tells Resend about it. As of December 2026, Resend's free plan covers 1,000 subscribers, newsletters for 3 websites, and 100 single emails a day. Those are the ones to confirm, welcome emails, automatic replies and tests.
 
 1. Create a Resend account and [add your domain](https://resend.com/domains). Resend shows you a few DNS records. If the domain is on Cloudflare, it can add them for you.
 2. Under **API Keys** in Resend, create a key with **Full access**. A key that can only send isn't enough, because Postlight also keeps your list there.
@@ -311,6 +337,12 @@ Every newsletter has an unsubscribe link, which Resend handles. Within about an 
 > [!NOTE]
 > Resend's link unsubscribes someone from everything you send through that Resend account. If a person reads newsletters from two of your websites and leaves one, they leave both. They can sign up again at any time.
 
+### Past newsletters on the web
+
+Under **Settings**, **Newsletters**, switch on **Put past newsletters on the web**. They get a page of their own, such as `https://forms.example.com/news/my-website`, and each email links to its page there.
+
+This includes the ones you've already sent. To keep one private, open it and select **Leave it off**. You can do that before sending it too. Search engines can find these pages. Your postal address isn't on them.
+
 ## Use your own domain
 
 The domain must be on your Cloudflare account. Open the Worker in the dashboard, go to its domain settings, and add a custom domain such as `forms.example.com`.
@@ -319,11 +351,23 @@ If you use Cloudflare login, protect `/manage` on the new address too. If you us
 
 Forms you've already put on websites keep using the old address, so leave that one in place or replace the line.
 
+## Back up and move
+
+To save everything, select your account, then **Download everything**. You get one file with all websites, forms, answers, subscribers, newsletters and pictures. It holds personal data, so keep it somewhere safe. Your keys, your passwords and the people you invited aren't in it.
+
+To put it back, open a copy of Postlight with no websites in it and drop the file on the first page. That also works for moving to another Cloudflare account.
+
+- Newsletters that were scheduled come back as drafts, so nothing goes out twice.
+- If you use Turnstile, enter its keys again under **Settings**.
+- If the copy has no Resend key yet, or one from another account, everyone is added to a new list in Resend. Set `RESEND_API_KEY` first to keep using the list you have.
+- Whoever unsubscribed after you made the file may be on the list again. Use a fresh one.
+- On a new address, paste your forms again.
+
 ## Update Postlight
 
 Copies don't update themselves. When there's a newer version, a yellow button appears in the side panel. To check at any time, select your account, then **Check for updates**. You see what's new in each version. Postlight reads the list from this repository on GitHub and sends nothing about you.
 
-Everything you've made is in the database, so an update doesn't touch it. To keep a copy first, select your account, then **Download everything**. Your keys and passwords aren't in that file.
+Everything you've made is in the database, so an update doesn't touch it. To be safe, [make a backup](#back-up-and-move) first.
 
 - **From a fork:** open your copy on GitHub, select **Sync fork**, then **Update branch**. Cloudflare then deploys it.
 - **From the one-click button or a terminal:** your copy isn't a fork, so it has no **Sync fork** button. In a copy of your repository, run the commands below. The first is only needed once.
@@ -344,7 +388,7 @@ If you installed from a terminal without Cloudflare's builds, finish with `npm r
 | "This form isn't set up for ... yet" | Add that address to the website's **Settings**. For a preview address, use a pattern such as `*.my-site.pages.dev`. |
 | The form doesn't appear on the website | Open the browser's console. A line starting with `Postlight:` says why. If it's about a Content Security Policy, see [Put a form on your website](#put-a-form-on-your-website). |
 | Visitors have to sign in to use a form | The Access application covers more than the manager. Set its path to `manage`, and remove its other addresses. |
-| An answer says "Not sent on" | The reason is shown with it. See [Get new answers by email](#get-new-answers-by-email). |
+| An answer says "Not all sent" | The email, the webhook or the automatic reply didn't go out. Open the answer to see which, and why. |
 | The test email says it was sent but never arrives | Check your spam folder, then the log in Cloudflare or Resend. |
 | People don't get the email to confirm | Look at **Waiting to confirm** on the **Subscribers** tab. If Resend refused it, the reason is there. |
 | "This Resend key can only send email" | Create a new key with **Full access** and replace `RESEND_API_KEY`. |
