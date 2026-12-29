@@ -31,12 +31,16 @@ export class Resend {
       const data = await response.json().catch(() => ({}));
       if (response.ok) return { ok: true, status: response.status, data };
       const name = data?.name ?? "";
-      return { ok: false, status: response.status, isSure: response.status < 500 && response.status !== 429, isQuota: /quota/.test(name), problem: problemOf(response.status, name, data?.message) };
+      return { ok: false, status: response.status, isSure: response.status < 500 && response.status !== 429, isQuota: /quota/.test(name), isTheirs: isTheirs(response.status, data?.message), problem: problemOf(response.status, name, data?.message) };
     } catch (error) {
       return { ok: false, status: 0, isSure: false, problem: error?.name === "TimeoutError" ? "Resend took too long to answer." : "Resend couldn't be reached." };
     }
   }
 }
+
+// Whether it's about the one person it was for, and not the key, the sender or
+// the plan. Those are the same for everyone.
+const isTheirs = (status, message = "") => [400, 422].includes(status) && /\bto\b|email|address|recipient/i.test(message) && !/api key|\bfrom\b|reply|domain/i.test(message);
 
 function problemOf(status, name, message) {
   if (name === "restricted_api_key") return "This Resend key can only send email. Make one with full access.";

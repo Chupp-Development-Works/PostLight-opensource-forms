@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { install, ORIGIN, PASSWORD, stop } from "./setup.js";
-import { allowsOrigin, readAnswers, readDomains, readForm } from "../src/config.js";
+import { allowsOrigin, isEmail, readAnswers, readDomains, readForm } from "../src/config.js";
 import { renderNewsletter, sendProblem, textOn } from "../src/email.js";
 import { readPeople } from "../src/subscribers.js";
 import { isNewer, readChangelog } from "../src/updates.js";
@@ -25,6 +25,11 @@ test("a form keeps the names of its fields and drops anything unknown", () => {
   assert.deepEqual(form.fields[2].options, ["S", "M"]);
   assert.equal(form.fields[0].evil, undefined);
   assert.equal(form.subscribe, "off");
+});
+
+test("addresses that can't exist are told apart from unusual ones", () => {
+  for (const yes of ["a@b.co", "ana+news@mail.example.com", "o'brien@x.test", "jo@münchen.example", "a_b-c.d@x-y.test"]) assert.equal(isEmail(yes), true, yes);
+  for (const no of ["ana@example.com.", "ana@example", "ana@.com", "ana..b@x.test", ".ana@x.test", "ana.@x.test", "ana@-x.test", "ana@x..test", "a b@x.test", "ana@x.t"]) assert.equal(isEmail(no), false, no);
 });
 
 test("answers are checked against the form", () => {
@@ -230,6 +235,28 @@ test("Resend's daily limit is waited out, and the email still goes", async () =>
   app.resend.trouble = null;
   await app.minute(now + DAY);
   assert.equal(app.resend.emails.length, 1);
+});
+
+test("an address that Resend refuses doesn't hold up the people after it", async () => {
+  const app = await (await install()).website();
+  const refused = { status: 422, body: { name: "validation_error", message: "Invalid `to` field. The email address needs to follow the `email@example.com` format." } };
+  let isAway = true;
+  app.resend.trouble = () => (isAway ? "lost before" : undefined);
+  for (const email of ["odd@x.test", "fine@x.test"]) await app.answer({ email, _subscribe: "1" });
+  isAway = false;
+  app.resend.trouble = () => (app.resend.sending === "odd@x.test" ? refused : undefined);
+  app.resend.watch = (body) => { app.resend.sending = body?.to?.[0] ?? body?.email; };
+  await app.minute(Date.now() + 5 * 60_000);
+  assert.deepEqual(app.resend.emails.map((email) => email.to[0]), ["fine@x.test"]);
+  const odd = await app.subscriber("odd@x.test");
+  assert.deepEqual([odd.mail, /Invalid/.test(odd.problem)], [0, true]);
+
+  // The same for people you add yourself.
+  await app.post("/manage/w/bakery/subscribers/add", { people: "odd2@x.test\nfine2@x.test", agreed: "1" });
+  app.resend.trouble = () => (app.resend.sending === "odd2@x.test" ? { status: 422, body: { name: "validation_error", message: "Invalid email" } } : undefined);
+  await app.minute(Date.now() + 10 * 60_000);
+  assert.equal(app.resend.contacts.has("fine2@x.test"), true);
+  assert.match(await (await app.request("/manage/w/bakery/subscribers")).text(), /Resend says: Invalid email/);
 });
 
 test("who signs up before Resend is connected gets a link that still works", async () => {

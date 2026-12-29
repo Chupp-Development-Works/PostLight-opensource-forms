@@ -72,6 +72,7 @@ class FakeResend {
     const method = init.method ?? "GET";
     const path = decodeURIComponent(String(url).replace("https://api.resend.com", ""));
     this.calls.push(`${method} ${path}`);
+    this.watch?.(init.body && JSON.parse(init.body));
     await this.during?.(method, path); // Something else happens while this call is on its way.
     const trouble = this.trouble?.(method, path);
     if (trouble === "lost before") throw new TypeError("connection lost");

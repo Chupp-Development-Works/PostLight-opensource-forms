@@ -6,7 +6,7 @@ export const MAX_FIELDS = 30;
 export const MAX_BLOCKS = 60;
 export const MAX_ANSWER = 5000;
 
-export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\]+$/.test(value);
+export const isEmail = (value) => value.length <= 200 && /^[^\s@<>,;:"()[\]\\.]+(\.[^\s@<>,;:"()[\]\\.]+)*@([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}$/u.test(value);
 
 export const isHttpUrl = (value) => {
   try {

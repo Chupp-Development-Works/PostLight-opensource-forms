@@ -38,6 +38,15 @@ async function waitAfter(db, kind, result, now) {
 export const isWaiting = async (db, kind, now) => ((await loadSetting(db, `wait-${kind}`))?.until ?? 0) > now;
 export const stopWaiting = (db) => db.prepare("DELETE FROM settings WHERE name IN ('wait-mail', 'wait-sync')").run();
 
+// An address that Resend won't take is given up on, or everyone after it would
+// wait for it forever. Anything else is tried again later. Returns whether the
+// next one can go ahead.
+async function setAside(db, kind, row, result, now) {
+  await db.prepare(`UPDATE subscribers SET problem = ?, ${kind} = ? WHERE id = ?`).bind(result.problem, result.isTheirs ? 0 : row[kind], row.id).run();
+  if (!result.isTheirs) await waitAfter(db, kind, result, now);
+  return result.isTheirs === true;
+}
+
 // Returns false if it's no use going on with the next one right now.
 export async function sendConfirmation(db, resend, website, row, now) {
   const link = `${row.origin}/confirm/${row.token}`;
@@ -48,9 +57,7 @@ export async function sendConfirmation(db, resend, website, row, now) {
     await db.prepare("UPDATE subscribers SET mail = 0, asked_at = ?, problem = '' WHERE id = ? AND token = ?").bind(now, row.id, row.token).run();
     return true;
   }
-  await db.prepare("UPDATE subscribers SET problem = ? WHERE id = ?").bind(result.problem, row.id).run();
-  await waitAfter(db, "mail", result, now);
-  return false;
+  return setAside(db, "mail", row, result, now);
 }
 
 // Tells Resend about one person: that they're on this website's list, or that
@@ -89,9 +96,7 @@ export async function syncSubscriber(db, resend, website, row, now) {
       .bind(status, status !== row.status ? 1 : 0, now, row.id, row.status).run();
     return true;
   }
-  await db.prepare("UPDATE subscribers SET problem = ? WHERE id = ?").bind(result.problem, row.id).run();
-  await waitAfter(db, "sync", result, now);
-  return false;
+  return setAside(db, "sync", row, result, now);
 }
 
 // Each website has its own list in Resend, which calls it a segment.
