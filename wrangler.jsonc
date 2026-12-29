@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "postlight",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["* * * * *"] },
+  // No database_id on purpose: Wrangler creates the database on first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "postlight" }],
+  // Sends new answers to addresses you've verified in Cloudflare.
+  "send_email": [{ "name": "EMAIL" }],
+  // Browser code, fonts and images, served as they are instead of being bundled.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.client.js", "**/*.svg"], "fallthrough": true },
+    { "type": "Data", "globs": ["**/*.woff2", "**/*.png"], "fallthrough": true }
+  ],
+  "observability": { "enabled": true }
+}
