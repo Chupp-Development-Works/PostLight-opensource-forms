@@ -39,7 +39,7 @@ export async function createTables(db) {
     "CREATE INDEX IF NOT EXISTS forms_website ON forms (website_id)",
     // The form's name and the labels are kept with each answer, so it still reads
     // right after the form changes or goes.
-    "CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, website_id TEXT NOT NULL, form_id TEXT NOT NULL, form_name TEXT NOT NULL, created_at INTEGER NOT NULL, email TEXT NOT NULL, who TEXT NOT NULL, data TEXT NOT NULL, words TEXT NOT NULL, page TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, moved_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, website_id TEXT NOT NULL, form_id TEXT NOT NULL, form_name TEXT NOT NULL, created_at INTEGER NOT NULL, email TEXT NOT NULL, who TEXT NOT NULL, data TEXT NOT NULL, words TEXT NOT NULL, page TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, moved_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '', caught TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS answers_area ON answers (website_id, done, id)",
     "CREATE INDEX IF NOT EXISTS answers_recent ON answers (website_id, created_at)",
     // `mail` is 1 while a confirmation email has to go out, and 2 while it's the
@@ -58,7 +58,7 @@ export async function createTables(db) {
     "CREATE TABLE IF NOT EXISTS attempts (name TEXT PRIMARY KEY, count INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID",
   ].map((sql) => db.prepare(sql)));
   // Columns that came later. A database made by an older version gets them here.
-  for (const [table, column] of [["newsletters", "hidden INTEGER NOT NULL DEFAULT 0"]]) {
+  for (const [table, column] of [["newsletters", "hidden INTEGER NOT NULL DEFAULT 0"], ["answers", "caught TEXT NOT NULL DEFAULT ''"]]) {
     const { results } = await db.prepare(`PRAGMA table_info(${table})`).all();
     if (results.some((one) => one.name === column.split(" ")[0])) continue;
     await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column}`).run().catch((error) => {
@@ -178,8 +178,8 @@ export async function saveForm(db, { id, websiteId, name, data, rev }, now) {
 // Where an answer is, as stored in its `done` column.
 export const AREAS = { inbox: 0, done: 1, archive: 2, spam: 3 };
 
-export const saveAnswer = (db, a) => db.prepare("INSERT INTO answers (code, website_id, form_id, form_name, created_at, email, who, data, words, page, done, moved_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?5)")
-  .bind(a.code, a.websiteId, a.formId, a.formName, a.at, a.email, a.who, JSON.stringify(a.answers), a.words, a.page, a.isSpam ? AREAS.spam : AREAS.inbox).run();
+export const saveAnswer = (db, a) => db.prepare("INSERT INTO answers (code, website_id, form_id, form_name, created_at, email, who, data, words, page, done, caught, moved_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?5)")
+  .bind(a.code, a.websiteId, a.formId, a.formName, a.at, a.email, a.who, JSON.stringify(a.answers), a.words, a.page, a.isSpam ? AREAS.spam : AREAS.inbox, a.caught).run();
 
 const SHOWN = 50;
 

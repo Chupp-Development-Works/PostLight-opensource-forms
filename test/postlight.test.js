@@ -141,11 +141,45 @@ test("other websites can't use the form, and are told why", async () => {
 
 test("bots end up in Spam without noticing, and set nothing off", async () => {
   const app = await (await install()).website({ webhook: "https://hook.test/x" });
-  assert.equal((await (await app.answer({ email: "a@x.test", _leave_empty: "x", _subscribe: "1" })).json()).ok, true);
+  assert.equal((await (await app.answer({ email: "a@x.test", mail_subject: "x", _subscribe: "1" })).json()).ok, true);
   assert.equal((await (await app.answer({ email: "b@x.test", _time: "300", _subscribe: "1" })).json()).ok, true);
-  assert.equal((await app.one("SELECT COUNT(*) AS n FROM answers WHERE done = 3")).n, 2);
+  await app.answer({ email: "c@x.test", _leave_empty: "x" }); // In HTML copied from version 0.1.
+  assert.equal((await app.one("SELECT COUNT(*) AS n FROM answers WHERE done = 3")).n, 3);
   assert.equal((await app.one("SELECT COUNT(*) AS n FROM subscribers")).n, 0);
   assert.equal(app.outside.length, 0);
+  // The owner can see what gave them away.
+  const why = async (email) => (await app.request(`/manage/w/bakery/inbox/${(await app.one("SELECT code FROM answers WHERE email = ?", email)).code}`)).text();
+  assert.match(await why("a@x.test"), /hidden field/);
+  assert.match(await why("b@x.test"), /two seconds/);
+});
+
+test("every form has the hidden field, and a plain one works as it's given", async () => {
+  const app = await (await install()).website();
+  const { html } = await (await app.request(`/f/${app.form}.json`)).json();
+  const share = await (await app.request(`/manage/w/bakery/forms/${app.form}/share`)).text();
+  for (const text of [html, await (await app.request(`/f/${app.form}`)).text(), share]) assert.match(text, /name=(?:"|&quot;)mail_subject/);
+  // Left empty, the way a browser sends it.
+  await app.answer({ email: "ana@x.test", mail_subject: "" });
+  assert.equal((await app.one("SELECT done FROM answers")).done, 0);
+});
+
+test("a virus scanner that presses buttons can't confirm or unsubscribe anyone", async () => {
+  const app = await (await install()).website();
+  await app.answer({ email: "ana@x.test", _subscribe: "1" });
+  const { token } = await app.subscriber("ana@x.test");
+  const status = async () => (await app.subscriber("ana@x.test")).status;
+  const tries = [{ _opened: String(Date.now()) }, { mail_subject: "x" }, { _opened: "" }];
+  for (const body of tries) {
+    const response = await app.press(`/confirm/${token}`, body);
+    assert.match(await response.text(), /once more/);
+    assert.equal(await status(), "pending");
+  }
+  await app.press(`/confirm/${token}`);
+  assert.equal(await status(), "active");
+  for (const body of tries) await app.press(`/unsubscribe/${token}`, body);
+  assert.equal(await status(), "active");
+  await app.press(`/unsubscribe/${token}`);
+  assert.equal(await status(), "unsubscribed");
 });
 
 test("a flood from one visitor is stopped", async () => {
@@ -291,7 +325,7 @@ test("nobody is subscribed before they press the button in the email's page", as
   await app.request(`/confirm/${token}`); // A mail scanner opening the link.
   assert.equal((await app.subscriber("ana@x.test")).status, "pending");
   assert.equal(app.resend.contacts.size, 0);
-  await app.post(`/confirm/${token}`);
+  await app.press(`/confirm/${token}`);
   const row = await app.subscriber("ana@x.test");
   assert.deepEqual([row.status, row.sync], ["active", 0]);
   assert.deepEqual(app.resend.contacts.get("ana@x.test"), { id: "contact0", email: "ana@x.test", first_name: "Ana", unsubscribed: false, segments: ["segment1"] });
@@ -312,7 +346,7 @@ test("a link from an old email stops working", async () => {
   await app.answer({ email: "ana@x.test", _subscribe: "1" });
   const { token } = await app.subscriber("ana@x.test");
   await app.db.prepare("UPDATE subscribers SET asked_at = asked_at - ?").bind(8 * DAY).run();
-  assert.equal((await app.post(`/confirm/${token}`)).status, 404);
+  assert.equal((await app.press(`/confirm/${token}`)).status, 404);
   assert.equal((await app.subscriber("ana@x.test")).status, "pending");
 });
 
@@ -361,7 +395,7 @@ test("who signs up before Resend is connected gets a link that still works", asy
   app.env.RESEND_API_KEY = "re_test";
   await app.minute();
   assert.equal(app.resend.emails.length, 1);
-  await app.post(`/confirm/${(await app.subscriber("ana@x.test")).token}`);
+  await app.press(`/confirm/${(await app.subscriber("ana@x.test")).token}`);
   assert.equal((await app.subscriber("ana@x.test")).status, "active");
 });
 
@@ -370,7 +404,7 @@ test("leaving takes someone off the list in Resend, even if Resend is away at fi
   await app.subscribed("ana@x.test");
   app.resend.trouble = () => "lost before";
   const { token } = await app.subscriber("ana@x.test");
-  await app.post(`/unsubscribe/${token}`);
+  await app.press(`/unsubscribe/${token}`);
   assert.deepEqual(app.resend.contacts.get("ana@x.test").segments, ["segment1"]);
   // They sign up again but never confirm. They still have to come off.
   await app.answer({ email: "ana@x.test", _subscribe: "1" });
@@ -383,7 +417,7 @@ test("leaving takes someone off the list in Resend, even if Resend is away at fi
 test("whoever left isn't added again by a list, here or in Resend", async () => {
   const app = await (await install()).website();
   await app.subscribed("ana@x.test");
-  await app.post(`/unsubscribe/${(await app.subscriber("ana@x.test")).token}`);
+  await app.press(`/unsubscribe/${(await app.subscriber("ana@x.test")).token}`);
   app.resend.contacts.set("ben@x.test", { id: "b", email: "ben@x.test", unsubscribed: true, segments: [] });
   const body = new FormData();
   body.set("people", "ana@x.test\nben@x.test\ncleo@x.test");
@@ -411,7 +445,7 @@ test("who unsubscribes in Resend leaves here too, and can come back by confirmin
 test("people who never confirm are forgotten, but not that someone left", async () => {
   const app = await (await install()).website();
   await app.subscribed("ana@x.test");
-  await app.post(`/unsubscribe/${(await app.subscriber("ana@x.test")).token}`);
+  await app.press(`/unsubscribe/${(await app.subscriber("ana@x.test")).token}`);
   for (const email of ["ana@x.test", "ben@x.test"]) await app.answer({ email, _subscribe: "1" });
   const later = Math.ceil((Date.now() + 15 * DAY) / 3_600_000) * 3_600_000;
   await app.minute(later);
@@ -428,8 +462,8 @@ test("the welcome email goes out once, after confirming, and has a link that uns
   await app.answer({ name: "Ana Lee", email: "ana@x.test", _subscribe: "1" });
   assert.equal(app.resend.emails.length, 1); // Only the one to confirm.
   const { token } = await app.subscriber("ana@x.test");
-  await app.post(`/confirm/${token}`);
-  await app.post(`/confirm/${token}`);
+  await app.press(`/confirm/${token}`);
+  await app.press(`/confirm/${token}`);
   await app.minute();
   assert.equal(app.resend.emails.length, 2);
   const welcome = app.resend.emails[1];
@@ -452,8 +486,8 @@ test("a welcome email waits for Resend, but not for someone who has left", async
   app.resend.trouble = () => (isAway ? "lost before" : undefined);
   for (const email of ["ana@x.test", "ben@x.test"]) await app.answer({ email, _subscribe: "1" });
   isAway = true;
-  for (const email of ["ana@x.test", "ben@x.test"]) await app.post(`/confirm/${(await app.subscriber(email)).token}`);
-  await app.post(`/unsubscribe/${(await app.subscriber("ben@x.test")).token}`);
+  for (const email of ["ana@x.test", "ben@x.test"]) await app.press(`/confirm/${(await app.subscriber(email)).token}`);
+  await app.press(`/unsubscribe/${(await app.subscriber("ben@x.test")).token}`);
   isAway = false;
   await app.minute(Date.now() + 5 * 60_000);
   await app.minute(Date.now() + 10 * 60_000);
@@ -509,9 +543,12 @@ test("a database from the first version gets what's new", async () => {
   const app = await (await install()).website();
   const to = await app.draft();
   await app.db.prepare("ALTER TABLE newsletters DROP COLUMN hidden").run();
+  await app.db.prepare("ALTER TABLE answers DROP COLUMN caught").run();
   await Promise.all([createTables(app.db), createTables(app.db)]);
   await createTables(app.db);
   assert.equal((await app.one("SELECT hidden FROM newsletters")).hidden, 0);
+  assert.equal((await app.answer({ email: "a@x.test" })).status, 200);
+  assert.equal((await app.one("SELECT caught FROM answers")).caught, "");
   assert.equal((await app.request(to)).status, 200);
 });
 
@@ -729,8 +766,8 @@ test("a backup comes back as it was, and nothing in it is sent", async () => {
   const from = await (await install()).website({ archive: true, turnstileKey: "site", turnstileSecret: "secret", welcome: WELCOME });
   from.answers["https://challenges.cloudflare.com"] = () => Response.json({ success: true });
   const sign = async (email) => { await from.answer({ name: "Ana", email, message: "Größe\n'x'", _subscribe: "1", "cf-turnstile-response": "t" }, { "CF-Connecting-IP": email }); return (await from.subscriber(email)).token; };
-  for (const email of ["ana@x.test", "ben@x.test"]) await from.post(`/confirm/${await sign(email)}`);
-  await from.post(`/unsubscribe/${(await from.subscriber("ben@x.test")).token}`);
+  for (const email of ["ana@x.test", "ben@x.test"]) await from.press(`/confirm/${await sign(email)}`);
+  await from.press(`/unsubscribe/${(await from.subscriber("ben@x.test")).token}`);
   await sign("cleo@x.test");
   const body = new FormData();
   const bytes = crypto.getRandomValues(new Uint8Array(5000));
@@ -779,6 +816,7 @@ test("a backup that was tampered with is refused, and one from the first version
   const all = await takeInPieces(from);
   const old = structuredClone(all);
   for (const one of old.newsletters) delete one.hidden;
+  for (const one of old.answers) delete one.caught;
   const site = JSON.parse(old.websites[0].data);
   delete site.welcome;
   delete site.archive;

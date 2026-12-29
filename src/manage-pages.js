@@ -230,6 +230,8 @@ export function settingsPage(ctx, site, { sentTo } = {}) {
 // Inbox
 
 const AREA_NAMES = { inbox: "Inbox", done: "Done", archive: "Archive", spam: "Spam" };
+// What gave a bot away. Kept with the answer, so it's easy to tell if it was one.
+const CAUGHT = { field: "It filled in the hidden field that people don't see.", time: "It was sent within two seconds of opening the form." };
 const AREA_EMPTY = { inbox: "Nothing new. Answers from your forms arrive here.", done: "Nothing here. Answers you've dealt with go in this area.", archive: "Nothing archived. Move answers you want to hold on to here.", spam: "No spam. Answers that look like they came from a bot wait here, in case one didn't." };
 
 // Like a mail app: the time for today, the date for anything older.
@@ -276,6 +278,7 @@ export function answerPage(ctx, answer, area) {
   return shell({ ...ctx, tab: "inbox", title: `Answer ${answer.code}` }, html`<div class="narrow-list"><div class="head"><h1>${answer.who || answer.form_name}</h1><a href="${base}${area !== "inbox" && `?in=${area}`}">Back to ${AREA_NAMES[area]}</a></div>
   <section class="card">${answers.length ? html`<dl class="answers">${answers.map((a) => html`<div><dt>${a.label}</dt><dd>${show(a)}</dd></div>`)}</dl>` : html`<p class="soft">They sent the form empty.</p>`}
     <p class="soft facts">${answer.form_name}, ${formatTime(answer.created_at, website.timezone)}. Code <code>${answer.code}</code>${answer.page && html`<br>Sent from <a href="${answer.page}" target="_blank" rel="noopener noreferrer">${answer.page}</a>`}</p>
+    ${area === "spam" && CAUGHT[answer.caught] && html`<p class="note warn gap">Caught as spam. ${CAUGHT[answer.caught]}</p>`}
     ${answer.problem && html`<p class="note bad gap">This didn't go out. ${answer.problem}</p>`}</section>
   <form class="actions gap" method="post" action="${base}/${answer.code}"><input type="hidden" name="from" value="${area}">
     ${answer.email && html`<a class="button primary" href="${reply}">Reply</a>`}${Object.entries({ done: "Move to Done", archive: "Archive", inbox: area === "spam" ? "Not spam" : "Move to Inbox", spam: "Spam" }).filter(([id]) => id !== area).map(([id, label]) => html`<button name="do" value="${id}">${label}</button>`)}<button name="do" value="unread">Mark as unread</button><button class="danger push" name="do" value="remove">Delete</button></form>

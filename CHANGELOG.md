@@ -4,6 +4,8 @@
 
 - Fields can show only after a certain answer.
 - Forms can send an automatic reply, and send their answers to an address of their own.
+- The hidden field that catches bots looks like a real one now, and Spam says what gave a bot away.
+- Virus scanners that open links and press buttons are kept from confirming or unsubscribing people.
 - You can copy a form.
 - New subscribers can get a welcome email.
 - Past newsletters can be on the web, with a link in each email.

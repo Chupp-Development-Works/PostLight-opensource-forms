@@ -118,6 +118,8 @@ export async function install({ env: extra = {}, access } = {}) {
       return response;
     },
     post: (path, body = {}, options = {}) => app.request(path, { method: "POST", body, ...options }),
+    // Someone reads the page behind a link and presses its button.
+    press: (path, more = {}) => app.request(path, { method: "POST", body: { _opened: String(Date.now() - 4000), ...more }, cookies: "" }),
     save: (path, data) => app.request(path, { method: "POST", body: JSON.stringify(data), headers: { "Content-Type": "application/json" } }),
     async signIn() {
       const response = await app.post("/manage/login", { password: PASSWORD });
@@ -151,7 +153,7 @@ export async function install({ env: extra = {}, access } = {}) {
     async subscribed(...emails) {
       for (const email of emails) {
         await app.answer({ email, _subscribe: "1" }, { "CF-Connecting-IP": email });
-        await app.post(`/confirm/${(await app.subscriber(email)).token}`);
+        await app.press(`/confirm/${(await app.subscriber(email)).token}`);
       }
     },
     async draft(more = {}) {

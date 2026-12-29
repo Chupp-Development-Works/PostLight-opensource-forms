@@ -16,7 +16,7 @@ ${root}{--pl-accent:var(--postlight-accent,${website.accent});--pl-on:var(--post
 .pl textarea{min-height:8.5em;resize:vertical}.pl select option{color:#111;background:#fff}.pl ::placeholder{color:inherit;opacity:.55}
 .pl .choice{display:flex;gap:.65em;align-items:flex-start;padding:.28em 0;cursor:pointer}.pl .choice input{flex:none;width:1.15em;height:1.15em;margin:.2em 0 0;accent-color:var(--pl-accent)}
 .pl .help{margin:.4em 0 0;font-size:.92em;opacity:.78}.pl .problem{margin:.4em 0 0;font-weight:600;color:var(--pl-problem)}.pl [aria-invalid=true]{border-color:var(--pl-problem)!important}
-.pl[hidden],.pl [hidden],.pl-done[hidden]{display:none}.pl .empty{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.pl[hidden],.pl [hidden],.pl-done[hidden]{display:none}
 .pl button{justify-self:start;font:inherit;font-weight:600;padding:.72em 1.6em;border:0;border-radius:var(--pl-radius);background:var(--pl-accent);color:var(--pl-on);cursor:pointer}.pl button:hover{filter:brightness(1.08)}.pl button:disabled{opacity:.6;cursor:default}
 .pl :focus-visible{outline:3px solid var(--pl-accent);outline-offset:2px}.pl-done{margin:0;white-space:pre-line;font:inherit;font-weight:600;font-size:1.1em}.pl-done:focus{outline:0}`;
 
@@ -41,6 +41,14 @@ export function whenCss(form, root) {
 
 // Marks the choices that other fields wait for.
 const picker = (form, field) => (form.fields.some((one) => one.when?.field === field.id) ? (i) => html` data-pick="${field.id}-${i}"` : () => "");
+
+// A honeypot: people don't see this field, and bots can't resist it. The name
+// looks real, but browsers and password managers have nothing to fill in for it,
+// and with an underscore no field of a form can have the same.
+const TRAP = "mail_subject";
+export const isTrapped = (sent) => [TRAP, "_leave_empty"].some((name) => String(sent.get(name) ?? "").trim() !== ""); // The second is what version 0.1 used.
+const AWAY = "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden";
+export const trap = html`<div aria-hidden="true" style="${AWAY}"><label>Leave this empty <input name="${TRAP}" tabindex="-1" autocomplete="off"></label></div>`;
 
 const AUTOFILL = { name: "name", email: "email", tel: "tel", url: "url" };
 const INPUT = { name: "text", text: "text", email: "email", tel: "tel", url: "text", number: "number", date: "date" };
@@ -80,7 +88,7 @@ export function drawForm(form, { action, values = {}, subscribe = false, problem
   return html`<form class="pl" method="post" action="${action}" accept-charset="utf-8">
   ${form.fields.map((field) => drawField(field, values[field.id] ?? [], problems[field.id], picker(form, field)))}
   ${form.subscribe === "ask" && html`<div><label class="choice"><input type="checkbox" name="_subscribe" value="1"${checked(subscribe)}><span>${form.subscribeLabel}</span></label></div>`}
-  <div class="empty" aria-hidden="true"><label>Leave this empty <input name="_leave_empty" tabindex="-1" autocomplete="off"></label></div>${opened && html`<input type="hidden" name="_opened" value="${opened}">`}
+  ${trap}${opened && html`<input type="hidden" name="_opened" value="${opened}">`}
   ${turnstile}<p class="problem" role="alert" data-problem="_form"${!problem && html` hidden`}>${problem}</p>
   <button>${form.button}</button></form><p class="pl-done" role="status" tabindex="-1" hidden></p>`;
 }
@@ -108,7 +116,7 @@ export function plainHtml(form, website, origin) {
     ...(css ? [`  <style>${css}</style>`] : []),
     ...fields,
     ...(form.subscribe === "ask" ? [`  <label><input type="checkbox" name="_subscribe" value="1"> ${q(form.subscribeLabel)}</label>`] : []),
-    '  <input name="_leave_empty" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">',
+    `  <input name="${TRAP}" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">`,
     ...(website.turnstileKey ? [`  <div class="cf-turnstile" data-sitekey="${q(website.turnstileKey)}"></div>`] : []),
     `  <button>${q(form.button)}</button>`,
     "</form>",

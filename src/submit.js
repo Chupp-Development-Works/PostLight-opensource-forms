@@ -1,5 +1,5 @@
 import { allowsOrigin, answerText, readAnswers } from "./config.js";
-import { drawForm, formCss, whenCss } from "./form-view.js";
+import { drawForm, formCss, isTrapped, whenCss } from "./form-view.js";
 import { html } from "./html.js";
 import { forward } from "./notify.js";
 import { sendReply } from "./reply.js";
@@ -118,12 +118,13 @@ export async function handleForm(request, env, ctx, resend, [id, isJson, isThank
   // everyone else, so they can't tell they were caught. What they sent goes to
   // Spam and not away, in case it was a person after all.
   const time = text("_time") ? Number(text("_time")) : text("_opened") ? now - Number(text("_opened")) : MIN_FILL_MS;
-  const isSpam = text("_leave_empty") !== "" || !(time >= MIN_FILL_MS);
+  const caught = isTrapped(sent) ? "field" : time >= MIN_FILL_MS ? "" : "time";
+  const isSpam = caught !== "";
 
   const of = (type) => answers.find((answer) => answer.type === type)?.value ?? "";
   const email = of("email");
   const answer = {
-    code: newCode(), websiteId: website.id, formId: form.id, formName: form.name, at: now, answers, email, isSpam,
+    code: newCode(), websiteId: website.id, formId: form.id, formName: form.name, at: now, answers, email, isSpam, caught,
     who: (of("name") || email).slice(0, 200),
     words: answers.filter((a) => a.type !== "email" && a.type !== "name").map(answerText).join(" ") || answers.map(answerText).join(" "),
     page: URL.canParse(text("_page")) && allowsOrigin(website.domains, text("_page")) ? text("_page").slice(0, 500) : "",

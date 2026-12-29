@@ -1,5 +1,6 @@
 import { isEmail } from "./config.js";
 import { confirmEmail, renderNote, signedUp } from "./email.js";
+import { isTrapped, trap } from "./form-view.js";
 import { html } from "./html.js";
 import { OutOfBudget, senderOf, setupProblem } from "./resend.js";
 import { siteError, sitePage } from "./site-page.js";
@@ -191,7 +192,18 @@ export const forgetPending = (db, now) => db.batch([
 
 // The pages behind the links in emails
 
-const action = (label) => html`<form method="post"><button class="button">${label}</button></form>`;
+const action = (label, isAgain) => html`${isAgain && html`<p>Please press the button once more.</p>`}<form method="post">${trap}<input type="hidden" name="_opened" value="${Date.now()}"><button class="button">${label}</button></form>`;
+
+// Some virus scanners don't only open the links in an email, but also press the
+// buttons they find. They're quicker than any person, or fill in the hidden field.
+const MIN_PRESS_MS = 1000;
+async function wasPressed(request) {
+  if (request.method !== "POST" || !(Number(request.headers.get("Content-Length") ?? Infinity) < 10_000)) return false;
+  const sent = await request.formData().catch(() => new FormData());
+  if (sent.get("List-Unsubscribe") === "One-Click") return true; // The button that mail apps have themselves.
+  const opened = Number(sent.get("_opened"));
+  return opened > 0 && Date.now() - opened >= MIN_PRESS_MS && !isTrapped(sent);
+}
 
 async function findByToken(db, token) {
   const row = await db.prepare("SELECT * FROM subscribers WHERE token = ?").bind(token).first();
@@ -201,7 +213,7 @@ async function findByToken(db, token) {
 const gone = () => siteError("This link doesn't work any more", "It may have been used or replaced by a newer one. Sign up again to get a fresh link.", 404);
 
 // Mail apps and virus scanners open links by themselves. That's why opening it
-// only shows a button, and pressing it is what counts.
+// only shows a button, and a person pressing it is what counts.
 export async function handleConfirm(request, env, ctx, resend, token) {
   const db = env.DB;
   const now = Date.now();
@@ -211,7 +223,7 @@ export async function handleConfirm(request, env, ctx, resend, token) {
   const done = () => sitePage(website, "You're subscribed", html`<p>Thanks. The next ${website.name} newsletter goes to <strong>${row.email}</strong>.</p><p class="soft">Changed your mind? <a href="/unsubscribe/${token}">Unsubscribe</a></p>`);
   if (row.status === "active") return done();
   if (now - row.asked_at > CONFIRM_MS) return gone();
-  if (request.method !== "POST") return sitePage(website, "One last step", html`<p>Send the ${website.name} newsletter to <strong>${row.email}</strong>?</p>${action("Confirm my subscription")}`);
+  if (!(await wasPressed(request))) return sitePage(website, "One last step", html`<p>Send the ${website.name} newsletter to <strong>${row.email}</strong>?</p>${action("Confirm my subscription", request.method === "POST")}`);
   const active = await db.prepare("UPDATE subscribers SET status = 'active', added_by = '', confirmed_at = ?, left_at = 0, mail = ?, sync = 1, problem = '' WHERE id = ? AND status = 'pending' RETURNING *").bind(now, website.welcome.on ? 2 : 0, row.id).first();
   ctx.waitUntil(quietly(async () => {
     await markChanged(db, now);
@@ -231,7 +243,7 @@ export async function handleUnsubscribe(request, env, ctx, resend, token) {
   const { row, website } = found;
   const done = () => sitePage(website, "You're unsubscribed", html`<p><strong>${row.email}</strong> won't get the ${website.name} newsletter any more.</p>`);
   if (row.status === "unsubscribed") return done();
-  if (request.method !== "POST") return sitePage(website, "Unsubscribe", html`<p>Stop sending the ${website.name} newsletter to <strong>${row.email}</strong>?</p>${action("Unsubscribe")}`);
+  if (!(await wasPressed(request))) return sitePage(website, "Unsubscribe", html`<p>Stop sending the ${website.name} newsletter to <strong>${row.email}</strong>?</p>${action("Unsubscribe", request.method === "POST")}`);
   const left = await leave(db, row, now);
   ctx.waitUntil(quietly(async () => {
     await markChanged(db, now);

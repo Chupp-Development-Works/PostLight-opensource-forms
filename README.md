@@ -35,7 +35,7 @@ It runs as a single Cloudflare Worker with a D1 database and fits in Cloudflare'
 - Gives every form a page of its own, for a link or a QR code
 - Collects answers in an inbox with search, filters, and areas for Done, Archive and Spam
 - Sends new answers to your email, Discord, Slack or any webhook, and an automatic reply to whoever wrote
-- Keeps spam out with a hidden field, a timer, limits per visitor and, if you want, Cloudflare Turnstile. What it catches goes to Spam, so nothing is lost by mistake.
+- Keeps spam out with a honeypot, a timer, limits per visitor and, if you want, Cloudflare Turnstile. What it catches goes to Spam, so nothing is lost by mistake.
 - Signs people up for your newsletter, asks them to confirm by email first, and then welcomes them
 - Builds newsletters from headings, text, pictures and buttons, and sends them now or on a schedule
 - Puts past newsletters on the web, if you want
@@ -228,7 +228,11 @@ If your website sends the header `Referrer-Policy: no-referrer`, browsers hide w
 
 ### Spam
 
-Bots fill in a hidden field or answer within two seconds. Those answers go to **Spam**, are never sent on, and are deleted after 30 days. If a real one lands there, open it and select **Not spam**.
+Every form has a honeypot: a field called "subject" that people don't see. Bots fill it in and give themselves away. So does anyone who answers within two seconds.
+
+Those answers go to **Spam**, are never sent on, and are deleted after 30 days. Open one to see what gave it away. If it's real, select **Not spam**.
+
+Newsletters are covered the same way. Sign-up forms have the hidden field too, and a bot that's caught isn't signed up. The pages to confirm and to unsubscribe have it as well, and don't count a button that's pressed within a second. That stops most virus scanners that open the links in an email and press what they find.
 
 A visitor can send 10 answers in 15 minutes, and a website takes 500 a day.
 
