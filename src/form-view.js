@@ -1,3 +1,4 @@
+import { check } from "./check-style.js";
 import { choicesOf } from "./config.js";
 import { textOn } from "./email.js";
 import { html } from "./html.js";
@@ -23,8 +24,8 @@ ${root}{--pl-accent:var(--postlight-accent,${website.accent});--pl-on:var(--post
 @supports(appearance:base-select){.pl select,.pl select::picker(select){appearance:base-select}.pl select{display:flex;align-items:center;gap:.8em;padding-right:1.1em;background:var(--pl-field);white-space:nowrap;overflow:hidden}.pl select::picker-icon{content:"";flex:none;box-sizing:border-box;width:.56em;height:.56em;margin-top:-.28em;border:solid;border-width:0 .13em .13em 0;rotate:45deg;opacity:.75}.pl select:open::picker-icon{rotate:225deg;margin-top:.2em}
 .pl select::picker(select){margin-block:6px;${LIST}}.pl option{${ITEM};color:inherit;background:none}.pl option:is(:hover,:focus-visible){${AT}}.pl option:checked{font-weight:600}.pl option::checkmark{order:1;margin-left:auto}}
 .pl .select-list{position:fixed;inset:auto;margin:0;overflow:auto;${LIST}}.pl .select-list>div{${ITEM}}.pl .select-list>div:hover{${AT}}.pl .select-list>.on{font-weight:600}.pl .select-list>.on::after{content:"\\2713"}.pl ::placeholder{color:inherit;opacity:.55}
-.pl .choice{display:flex;gap:.65em;align-items:flex-start;padding:.28em 0;cursor:pointer}.pl .choice input{flex:none;width:1.2em;height:1.2em;margin:.17em 0 0;accent-color:var(--pl-accent)}
-@media(forced-colors:none){.pl .choice input{appearance:none;display:inline-grid;place-content:center;border:1.5px solid var(--pl-line);border-radius:min(var(--pl-radius),.3em);background:var(--pl-field);cursor:pointer}.pl .choice [type=radio]{border-radius:50%}.pl .choice input:checked{border-color:var(--pl-accent);background:var(--pl-accent)}.pl .choice input::before{content:"";width:.72em;height:.72em;background:var(--pl-on);opacity:0;clip-path:polygon(12% 46%,0 60%,40% 96%,100% 20%,86% 8%,39% 70%)}.pl .choice [type=radio]::before{width:.5em;height:.5em;border-radius:50%;clip-path:none}.pl .choice input:checked::before{opacity:1}}
+.pl .choice{display:flex;gap:.65em;align-items:flex-start;padding:.28em 0;cursor:pointer}.pl .choice input{flex:none;font-size:inherit;width:1.3em;height:1.3em;padding:0;margin:.1em 0 0;accent-color:var(--pl-accent)}
+@media(forced-colors:none){${check(".pl .choice input", ".pl .choice [type=radio]", { size: "1.3em", line: "var(--pl-line)", back: "var(--pl-field)", fill: "var(--pl-accent)", mark: "var(--pl-on)" })}}@media(prefers-reduced-motion:reduce){.pl .choice input,.pl .choice input::before{transition:none}}
 .pl .help{margin:.4em 0 0;font-size:.92em;opacity:.78}.pl .problem{margin:.4em 0 0;font-weight:600;color:var(--pl-problem)}.pl [aria-invalid=true]{border-color:var(--pl-problem)!important}
 .pl[hidden],.pl [hidden],.pl-done[hidden]{display:none}
 .pl button{justify-self:start;font:inherit;font-weight:600;padding:.72em 1.6em;border:0;border-radius:var(--pl-radius);background:var(--pl-accent);color:var(--pl-on);cursor:pointer}.pl button:hover{filter:brightness(1.08)}.pl button:disabled{opacity:.6;cursor:default}
