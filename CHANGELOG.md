@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.1
+
+- The bare address goes straight to the manager, with no page in between.
+
 ## 0.2.0
 
 - Fields can show only after a certain answer.

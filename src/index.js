@@ -1,7 +1,6 @@
-import { NAME, TAB_ICON } from "./brand.js";
+import { TAB_ICON } from "./brand.js";
 import sansFont from "./fonts/sans.woff2";
 import formJs from "./form.client.js";
-import { html } from "./html.js";
 import { handleManage } from "./manage.js";
 import { handleNews } from "./news.js";
 import { OutOfBudget, Resend } from "./resend.js";
@@ -89,7 +88,8 @@ export default {
     if (picture) return cachedPicture(request, env, ctx, picture);
     if (pathname === "/fonts/sans.woff2") return new Response(sansFont, { headers: { "Content-Type": "font/woff2", "Cache-Control": LONG } });
     if (pathname === "/favicon.ico") return new Response(TAB_ICON, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" } });
-    if (pathname === "/") return siteError(NAME, html`This is where the forms and newsletters of a few websites are run. <a href="/manage">Manage</a>`, 200);
+    // Only the people who run it have a reason to open the bare address.
+    if (pathname === "/") return new Response(null, { status: 302, headers: { Location: "/manage", "Cache-Control": "no-store" } });
     return siteError("Not found", "There is nothing at this address.", 404);
   },
 };

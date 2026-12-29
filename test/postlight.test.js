@@ -646,6 +646,8 @@ test("one run stays within the free plan's 50 outside requests, and the rest fol
 
 test("the manager needs a sign-in, and stays off without a password", async () => {
   const app = await install();
+  const bare = await app.request("/");
+  assert.deepEqual([bare.status, bare.headers.get("Location")], [302, "/manage"]);
   assert.equal((await app.request("/manage")).status, 401);
   assert.equal((await app.request("/manage/app.js")).status, 401);
   assert.equal((await app.post("/manage/new", { name: "X" })).status, 303);
