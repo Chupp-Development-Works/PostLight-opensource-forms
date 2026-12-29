@@ -5,7 +5,7 @@ import { draftProblem, readNewsletter, renderNewsletter, sendProblem } from "./e
 import * as pages from "./manage-pages.js";
 import appJs from "./manage.client.js";
 import { forward } from "./notify.js";
-import { Resend, senderOf, setupProblem } from "./resend.js";
+import { mailProblem, Resend, senderOf, setupProblem } from "./resend.js";
 import { deliver, readRow, startSending } from "./send.js";
 import {
   AREAS, countAll, ensureSchema, findAnswers, findSubscribers, forgetTries, loadForm, loadForms, loadVersion, loadWebsites, logActivity, mayTry, newCode, newToken, removeWebsite, saveForm, savePicture, saveWebsite,
@@ -308,27 +308,37 @@ async function inbox({ db, now, url, isPost, form, view, website, base, item, ac
 
 // Forms
 
-async function forms({ db, now, url, isPost, data, view, website, base, item, action, log }) {
+async function forms({ env, db, now, url, isPost, data, view, website, base, item, action, log }) {
   if (!item) return isPost ? null : send(pages.formsPage(view, await loadForms(db, website.id)));
   if (item === "preview" && data) return new Response(formPageHtml({ ...readForm(data.form), id: "preview", name: String(data.name ?? "") || "Your form" }, website, { isPreview: true }), { headers: HEADERS });
   const isNew = item === "new";
   if (isNew && !isPost) {
     const starter = STARTERS[url.searchParams.get("start")];
-    return send(starter ? pages.formPage(view, { ...starter.form, name: starter.name }) : pages.startersPage(view));
+    return send(starter ? pages.formPage(view, { ...starter.form, name: starter.name }, mailProblem(env, website)) : pages.startersPage(view));
   }
   const known = isNew ? null : await loadForm(db, item);
   if (!isNew && known?.websiteId !== website.id) return null;
-  if (!isPost) return !action ? send(pages.formPage(view, known)) : action === "share" ? send(pages.sharePage(view, known)) : null;
+  if (!isPost) return !action ? send(pages.formPage(view, known, mailProblem(env, website))) : action === "share" ? send(pages.sharePage(view, known)) : null;
   if (action === "remove" && known) {
     await db.prepare("DELETE FROM forms WHERE id = ?").bind(known.id).run();
     await log(`Removed the form ${known.name}`);
     return redirect(base, "removed");
   }
+  if (action === "copy" && known) {
+    if ((await loadForms(db, website.id)).length >= MAX_FORMS) return redirect(base);
+    const { id: _, websiteId, name, open, rev, ...copied } = known;
+    const id = newToken(5);
+    // Closed at first, so a half-changed copy can't take answers.
+    await saveForm(db, { id, websiteId, name: `${name.slice(0, 55)} copy`, data: copied, rev: 0 }, now);
+    await db.prepare("UPDATE forms SET open = 0 WHERE id = ?").bind(id).run();
+    await log(`Copied the form ${name}`);
+    return redirect(`${base}/${id}`, "copied-form");
+  }
   if (action || !data) return null;
 
   const next = readForm(data.form);
   const name = String(data.name ?? "").trim();
-  const problem = formProblem(name, next) ?? (isNew && (await loadForms(db, website.id)).length >= MAX_FORMS ? `A website can have up to ${MAX_FORMS} forms.` : null);
+  const problem = formProblem(name, next) ?? (next.emailTo && !website.emailFrom ? "Fill in Email from under Settings first. Answers are sent from that address." : null) ?? (isNew && (await loadForms(db, website.id)).length >= MAX_FORMS ? `A website can have up to ${MAX_FORMS} forms.` : null);
   if (problem) return json({ problem }, 400);
   const id = known?.id ?? newToken(5);
   const rev = await saveForm(db, { id, websiteId: website.id, name, data: next, rev: isNew ? 0 : Number(data.rev) }, now);

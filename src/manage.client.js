@@ -667,22 +667,32 @@ if (formRoot) {
     input.select();
   } }, label)));
 
-  for (const key of ["button", "thanks", "redirect", "subscribeLabel"]) {
-    const box = $(`form-${key}`);
-    box.value = form[key];
+  const follow = (box, item, key) => {
+    box.value = item[key];
     box.addEventListener("input", () => {
-      form[key] = box.value;
+      item[key] = box.value;
       changed();
     });
-  }
+  };
+  for (const key of ["button", "thanks", "redirect", "subscribeLabel", "emailTo"]) follow($(`form-${key}`), form, key);
+  for (const key of ["subject", "text"]) follow($(`reply-${key}`), form.reply, key);
+  const reply = document.querySelector("[name=form-reply]");
+  reply.checked = form.reply.on;
+  reply.addEventListener("change", () => {
+    form.reply.on = reply.checked;
+    changed();
+  });
   $("form-name").addEventListener("input", changed);
   document.querySelector("[name=form-open]").addEventListener("change", changed);
   const keep = document.querySelector("[name=form-keep]");
+  const showTo = () => { $("form-to").hidden = !keep.checked; };
   keep.checked = form.keep;
   keep.addEventListener("change", () => {
     form.keep = keep.checked;
+    showTo();
     changed();
   });
+  showTo();
   const showLabel = () => { $("subscribe-label").hidden = form.subscribe !== "ask"; };
   for (const choice of document.querySelectorAll("[name=subscribe]")) {
     choice.checked = choice.value === form.subscribe;

@@ -162,16 +162,26 @@ export function sendProblem({ subject, blocks }) {
 const NAME_TAG = /\{\{\s*name\s*(?:\|([^{}|]*))?\}\}/g;
 // Resend fills in anything in three braces, so no others may reach it.
 const noBraces = (value) => value.replace(/\{\{+/g, (braces) => braces.split("").join("\u200b"));
-const names = (value, isLive) => {
+// `fill` gets what to use when the name isn't known, and returns what goes there.
+const names = (value, fill) => {
   let out = "";
   let position = 0;
   for (const match of value.matchAll(NAME_TAG)) {
     const other = (match[1] ?? "").trim();
-    out += noBraces(value.slice(position, match.index)) + (isLive ? `{{{contact.first_name|${other}}}}` : other);
+    out += noBraces(value.slice(position, match.index)) + fill(other);
     position = match.index + match[0].length;
   }
   return out + noBraces(value.slice(position));
 };
+
+const byResend = (other) => `{{{contact.first_name|${other}}}}`;
+
+// Visitors type their own name, and it ends up in an email with your name on it.
+// So it's one word made of letters, and never a link or a sentence.
+export function firstName(name) {
+  const first = name.trim().split(/[\s,]+/)[0];
+  return /^[\p{L}\p{M}'’-]{1,30}$/u.test(first) ? first.replaceAll("'", "’") : "";
+}
 
 const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
 
@@ -193,8 +203,8 @@ function inline(escaped, color) {
 const paragraphs = (value) => value.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
 const isList = (part) => part.split("\n").every((line) => /^[-*] /.test(line));
 
-function renderBlock(block, website, { origin, isLive }) {
-  const safe = (value) => names(html`${value}`.text, isLive);
+function renderBlock(block, website, { origin, fill }) {
+  const safe = (value) => names(html`${value}`.text, fill);
   // Links in the text keep the color of the text in dark mode, where the
   // website's own color might be hard to read.
   const rich = (value) => raw(inline(safe(value), "inherit")); // Escaped by safe().
@@ -218,22 +228,31 @@ const plain = (value) => value.replace(LINK, "$1 ($2)").replace(/\*\*([^*]+)\*\*
 // `isLive` is what Resend gets. Otherwise it's a preview or a test, where
 // there's nobody to unsubscribe.
 export function renderNewsletter(website, newsletter, { origin, isLive = false }) {
-  const { subject, preview, blocks } = newsletter;
-  const leave = isLive ? "{{{RESEND_UNSUBSCRIBE_URL}}}" : `${origin}/unsubscribe/preview`;
-  const why = `You get this because you signed up for the ${website.name} newsletter.`;
+  return renderLetter(website, newsletter, {
+    origin, fill: isLive ? byResend : (other) => other,
+    why: `You get this because you signed up for the ${website.name} newsletter.`,
+    leave: isLive ? "{{{RESEND_UNSUBSCRIBE_URL}}}" : `${origin}/unsubscribe/preview`,
+  });
+}
+
+// A few paragraphs to one person, written in the manager.
+export const renderNote = (website, { subject, text }, { name, ...options }) =>
+  renderLetter(website, { subject, preview: "", blocks: [{ type: "text", text }] }, { ...options, fill: (other) => firstName(name) || other });
+
+function renderLetter(website, { subject, preview, blocks }, { origin, fill, why, leave }) {
   const lines = blocks.map((block) => {
     if (block.type === "line") return "---";
     if (block.type === "picture") return block.alt && `[${block.alt}]`;
-    if (block.type === "button") return block.text && `${names(block.text, isLive)}: ${block.link}`;
-    return names(plain(block.text), isLive);
+    if (block.type === "button") return block.text && `${names(block.text, fill)}: ${block.link}`;
+    return names(plain(block.text), fill);
   }).filter(Boolean);
   return {
     subject,
-    text: [...lines, "---", why, `Unsubscribe: ${leave}`, website.address].filter(Boolean).join("\n\n"),
+    text: [...lines, "---", why, leave && `Unsubscribe: ${leave}`, website.address].filter(Boolean).join("\n\n"),
     html: siteLetter(website, {
       origin, subject, peek: noBraces(preview),
-      body: html`${blocks.map((block) => renderBlock(block, website, { origin, isLive }))}`,
-      footer: html`${why}<br><a href="${leave}" style="color:#626a78;text-decoration:underline">Unsubscribe</a>`,
+      body: html`${blocks.map((block) => renderBlock(block, website, { origin, fill }))}`,
+      footer: html`${why}${leave && html`<br><a href="${leave}" style="color:#626a78;text-decoration:underline">Unsubscribe</a>`}`,
     }),
   };
 }

@@ -22,6 +22,7 @@ const MESSAGES = {
   scheduled: "Scheduled.",
   unscheduled: "Back to a draft.",
   copied: "Here's a copy to work on.",
+  "copied-form": "Here's the copy. It's closed until you switch it on.",
   later: "Resend couldn't be reached to let them go. Try again in a minute.",
   left: "They won't get the newsletter any more.",
 };
@@ -249,7 +250,7 @@ export function inboxPage(ctx, forms, { area, search, form, unread, before }, { 
   ${items.length === 0 ? html`<div class="card">${search || form || unread ? html`Nothing in ${AREA_NAMES[area]} matches. <a href="${link({ q: "", form: "", unread: "" })}">Clear the filters</a>` : AREA_EMPTY[area]}</div>` : html`<ul class="card inbox">${items.map((a) => html`<li${!a.seen && html` class="unread"`}><a href="${base}/${a.code}">
       <span class="from">${!a.seen && html`<span class="hide">Unread. </span>`}${a.who || a.email || "No name given"}</span>
       <span class="line"><b>${a.form_name}</b> <span class="soft">${a.start.replace(/\s+/g, " ")}</span></span>
-      ${a.problem && html`<span class="down">Not sent on</span>`}<span class="when">${shortTime(a.created_at, now, website.timezone)}</span></a></li>`)}</ul>`}
+      ${a.problem && html`<span class="down">Not all sent</span>`}<span class="when">${shortTime(a.created_at, now, website.timezone)}</span></a></li>`)}</ul>`}
   ${(older || before > 0) && html`<p class="actions gap">${before > 0 && html`<a class="button" href="${link({})}">Newest</a>`}${older && html`<a class="button" href="${link({ before: older })}">Older</a>`}</p>`}
   <p class="soft gap">${note[0]} ${note[1]}</p></div>`}</div>`);
 }
@@ -264,7 +265,7 @@ export function answerPage(ctx, answer, area) {
   return shell({ ...ctx, tab: "inbox", title: `Answer ${answer.code}` }, html`<div class="narrow-list"><div class="head"><h1>${answer.who || answer.form_name}</h1><a href="${base}${area !== "inbox" && `?in=${area}`}">Back to ${AREA_NAMES[area]}</a></div>
   <section class="card">${answers.length ? html`<dl class="answers">${answers.map((a) => html`<div><dt>${a.label}</dt><dd>${show(a)}</dd></div>`)}</dl>` : html`<p class="soft">They sent the form empty.</p>`}
     <p class="soft facts">${answer.form_name}, ${formatTime(answer.created_at, website.timezone)}. Code <code>${answer.code}</code>${answer.page && html`<br>Sent from <a href="${answer.page}" target="_blank" rel="noopener noreferrer">${answer.page}</a>`}</p>
-    ${answer.problem && html`<p class="note bad gap">Not sent on: ${answer.problem}</p>`}</section>
+    ${answer.problem && html`<p class="note bad gap">This didn't go out. ${answer.problem}</p>`}</section>
   <form class="actions gap" method="post" action="${base}/${answer.code}"><input type="hidden" name="from" value="${area}">
     ${answer.email && html`<a class="button primary" href="${reply}">Reply</a>`}${Object.entries({ done: "Move to Done", archive: "Archive", inbox: area === "spam" ? "Not spam" : "Move to Inbox", spam: "Spam" }).filter(([id]) => id !== area).map(([id, label]) => html`<button name="do" value="${id}">${label}</button>`)}<button name="do" value="unread">Mark as unread</button><button class="danger push" name="do" value="remove">Delete</button></form>
   ${keep > 0 && html`<p class="soft gap">Deletes ${day(answer.moved_at + keep * DAY_MS, website.timezone)}</p>`}</div>`);
@@ -291,7 +292,7 @@ const stage = (label, widths) => html`<section class="stage" aria-label="${label
 
 const formTabs = (base, form, tab) => html`<div><nav class="areas" aria-label="This form"><a href="${base}/${form.id}"${tab === "edit" && html` aria-current="page"`}>Edit</a><a href="${base}/${form.id}/share"${tab === "share" && html` aria-current="page"`}>Put on website</a></nav></div>`;
 
-export function formPage(ctx, form) {
+export function formPage(ctx, form, replyProblem) {
   const { website } = ctx;
   const base = `/manage/w/${website.id}/forms`;
   const isNew = !form.id;
@@ -308,12 +309,18 @@ export function formPage(ctx, form) {
       <label class="choice"><input type="radio" name="subscribe" value="always"><span>Always<br><span class="soft">For a form that's only there to sign up</span></span></label></fieldset>
       <div class="field" id="subscribe-label"><label for="form-subscribeLabel">Text of the checkbox</label><input id="form-subscribeLabel" maxlength="200"></div>
       <p class="hint">Everyone gets an email with a link to confirm first.</p></div>
-    <h2>After sending</h2><div class="card"><div class="field"><label for="form-button">Text of the button</label><input id="form-button" maxlength="60"></div>
+    <h2>What visitors see after sending</h2><div class="card"><div class="field"><label for="form-button">Text of the button</label><input id="form-button" maxlength="60"></div>
       <div class="field"><label for="form-thanks">Message</label><textarea id="form-thanks" rows="2" maxlength="500"></textarea></div>
       <div class="field"><label for="form-redirect">Or go to this page instead (optional)</label><input id="form-redirect" type="url" maxlength="500" placeholder="https://"></div>
-      ${toggle("form-keep", true, "Save answers in the inbox")}</div>
+</div>
+    <h2>What happens with an answer</h2><div class="card">${toggle("form-keep", true, "Save answers in the inbox")}
+      <div class="field gap" id="form-to"><label for="form-emailTo">Email them to (optional)</label><input id="form-emailTo" type="email" maxlength="200" placeholder="${website.emailTo || "you@example.com"}"><p class="hint">${website.emailTo ? html`Leave it empty to use ${website.emailTo}, from Settings.` : "Only for this form."} It has to be a verified destination address in Cloudflare.</p></div>
+      <fieldset class="way">${toggle("form-reply", false, "Send an automatic reply")}<div class="set">${replyProblem && html`<p class="note warn">${replyProblem} Until then, no reply goes out. <a href="/manage/w/${website.id}/settings#newsletters">Open Settings</a></p>`}
+        <div class="field"><label for="reply-subject">Subject</label><input id="reply-subject" maxlength="200" placeholder="We got your message"></div>
+        <div class="field"><label for="reply-text">Text</label><textarea id="reply-text" rows="6" maxlength="5000" placeholder="Hi {{name|there}},&#10;&#10;Thanks for writing. We answer within two days."></textarea><p class="hint"><code>{{name|there}}</code> becomes their first name. <code>**bold**</code> and <code>[link](https://...)</code> work too.</p></div>
+        <p class="hint">Goes to the address they fill in, at most three times a day. Each one counts toward your daily limit at Resend.</p></div></fieldset></div>
     <div class="save actions"><button type="button" class="primary" id="save">${isNew ? "Create form" : "Save changes"}</button><span class="soft" id="save-note" role="status"></span></div>
-    ${!isNew && removeBox("Remove this form", "It stops working on your website. Its answers stay in the inbox.", `${base}/${id}/remove`)}</div>
+    ${!isNew && html`<form class="gap" method="post" action="${base}/${id}/copy"><button>Make a copy</button></form>`}${!isNew && removeBox("Remove this form", "It stops working on your website. Its answers stay in the inbox.", `${base}/${id}/remove`)}</div>
   ${stage("The form", [["Wide", 700], ["Phone", 390]])}</div>
   <noscript><p class="note bad">The editor needs JavaScript.</p></noscript>
   ${state("form-state", { form: { ...FORM, ...data }, rev: rev ?? 0, types: FIELD_TYPES, maxFields: MAX_FIELDS })}`);

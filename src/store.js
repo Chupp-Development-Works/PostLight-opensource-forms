@@ -1,4 +1,4 @@
-import { WEBSITE } from "./config.js";
+import { FORM, WEBSITE } from "./config.js";
 
 export const DAY_MS = 86_400_000;
 
@@ -126,7 +126,7 @@ export async function countAll(db) {
 
 // Forms
 
-const readRow = (row) => ({ ...JSON.parse(row.data), id: row.id, websiteId: row.website_id, name: row.name, open: row.open === 1, rev: row.rev });
+const readRow = (row) => ({ ...FORM, ...JSON.parse(row.data), id: row.id, websiteId: row.website_id, name: row.name, open: row.open === 1, rev: row.rev });
 
 export async function loadForm(db, id) {
   const row = await db.prepare("SELECT * FROM forms WHERE id = ?").bind(id).first();

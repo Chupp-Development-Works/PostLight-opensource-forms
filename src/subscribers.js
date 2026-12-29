@@ -31,11 +31,15 @@ export async function subscribe(db, website, { email, name, source, origin }, no
 
 // When Resend says no for a reason that takes time, there's no use in asking
 // again every minute.
-async function waitAfter(db, kind, result, now) {
+export async function waitAfter(db, kind, result, now) {
   const until = result.isQuota ? (Math.floor(now / DAY_MS) + 1) * DAY_MS : result.isSure ? now + 15 * 60_000 : now + 60_000;
   await saveSetting(db, `wait-${kind}`, { until, problem: result.problem });
 }
-export const isWaiting = async (db, kind, now) => ((await loadSetting(db, `wait-${kind}`))?.until ?? 0) > now;
+// Returns why it's waiting, or null if it isn't.
+export async function isWaiting(db, kind, now) {
+  const wait = await loadSetting(db, `wait-${kind}`);
+  return wait?.until > now ? wait.problem : null;
+}
 export const stopWaiting = (db) => db.prepare("DELETE FROM settings WHERE name IN ('wait-mail', 'wait-sync')").run();
 
 // An address that Resend won't take is given up on, or everyone after it would

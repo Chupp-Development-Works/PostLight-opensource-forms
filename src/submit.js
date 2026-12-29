@@ -2,6 +2,7 @@ import { allowsOrigin, answerText, readAnswers } from "./config.js";
 import { drawForm, formCss, whenCss } from "./form-view.js";
 import { html } from "./html.js";
 import { forward } from "./notify.js";
+import { sendReply } from "./reply.js";
 import { setupProblem } from "./resend.js";
 import { PAGE_HEADERS, siteError, siteHtml, sitePage } from "./site-page.js";
 import { loadFormAndWebsite, mayTry, newCode, saveAnswer } from "./store.js";
@@ -133,10 +134,12 @@ export async function handleForm(request, env, ctx, resend, [id, isJson, isThank
   const person = wantsNews && email ? await subscribe(db, website, { email, name: of("name"), source: answer.page || form.name, origin: url.origin }, now) : null;
   // Saved first and sent after, so a failed email never loses an answer.
   ctx.waitUntil(quietly(async () => {
-    if (form.keep) {
-      const failed = await forward(env, website, answer, url.origin);
-      if (failed.length) await db.prepare("UPDATE answers SET problem = ? WHERE code = ?").bind(failed.join(" "), answer.code).run();
+    const failed = form.keep ? await forward(env, { ...website, emailTo: form.emailTo || website.emailTo }, answer, url.origin) : [];
+    if (form.reply.on && email) {
+      const problem = await sendReply(db, env, resend, website, form, { email, name: of("name") }, url.origin, now);
+      if (problem) failed.push(`The automatic reply: ${problem}`);
     }
+    if (failed.length) await db.prepare("UPDATE answers SET problem = ? WHERE code = ?").bind(failed.join(" "), answer.code).run();
     if (person && !setupProblem(env, website) && !(await isWaiting(db, "mail", now))) await sendConfirmation(db, resend, website, person, now);
   }));
   return done();

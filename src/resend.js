@@ -57,10 +57,16 @@ export function senderOf(website) {
   return `${/^[\w ]+$/.test(name) ? name : `"${name}"`} <${website.senderEmail}>`;
 }
 
-// What is still missing before a website can send newsletters, or null.
-export function setupProblem(env, website) {
+// What is still missing before a website can send email to visitors, or null.
+export function mailProblem(env, website) {
   if (!env.RESEND_API_KEY) return "Add your Resend key to this Worker, as a secret named RESEND_API_KEY.";
-  if (!website.senderEmail) return "Choose the address newsletters come from, under Settings.";
+  return website.senderEmail ? null : "Choose the address newsletters come from, under Settings.";
+}
+
+// The same for newsletters.
+export function setupProblem(env, website) {
+  const problem = mailProblem(env, website);
+  if (problem) return problem;
   if (!website.address) return "Add your postal address, under Settings. The law asks for one in newsletters.";
   return null;
 }

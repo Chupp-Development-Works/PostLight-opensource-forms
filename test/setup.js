@@ -139,6 +139,11 @@ export async function install({ env: extra = {}, access } = {}) {
       app.form = /forms\/(\w+)\/share/.exec(answer.to)[1];
       return app;
     },
+    // Changes that form, keeping the rest of it.
+    async change(changes, form = app.form) {
+      const row = await app.one("SELECT name, data, rev FROM forms WHERE id = ?", form);
+      return app.save(`/manage/w/bakery/forms/${form}`, { name: row.name, open: true, rev: row.rev, form: { ...JSON.parse(row.data), ...changes } });
+    },
     // Someone fills in that form on the bakery's own website.
     answer: (body, headers = {}) => app.post(`/f/${app.form}`, { _time: "9000", ...body }, { cookies: "", headers: { Origin: "https://bakery.test", Accept: "application/json", "CF-Connecting-IP": "1.2.3.4", ...headers } }),
     subscriber: (email) => app.one("SELECT * FROM subscribers WHERE email = ?", email),

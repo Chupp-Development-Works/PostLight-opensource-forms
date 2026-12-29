@@ -122,6 +122,8 @@ export const FORM = {
   subscribe: "off", // "ask" adds a checkbox, "always" makes it a sign-up form.
   subscribeLabel: "Send me the newsletter",
   keep: true, // Save answers in the inbox. Off for plain sign-up forms.
+  emailTo: "", // Where its answers are sent, instead of the website's address.
+  reply: { on: false, subject: "", text: "" }, // Sent back to whoever filled it in.
 };
 
 export const STARTERS = {
@@ -178,6 +180,8 @@ export function readForm(given) {
     subscribe: SUBSCRIBE.includes(given?.subscribe) ? given.subscribe : "off",
     subscribeLabel: text(given?.subscribeLabel, 200) || FORM.subscribeLabel,
     keep: given?.keep !== false,
+    emailTo: text(given?.emailTo, 200),
+    reply: { on: given?.reply?.on === true, subject: text(given?.reply?.subject, 200).replace(/\s+/g, " "), text: text(given?.reply?.text, 5000) },
   };
 }
 
@@ -193,7 +197,14 @@ export function formProblem(name, form) {
     if (problem) return problem;
   }
   if (form.redirect && !isHttpUrl(form.redirect)) return "The page to go to afterwards must start with https:// or http://.";
-  if (form.subscribe !== "off" && !form.fields.some((field) => field.type === "email")) return "A form that signs people up needs an email field.";
+  const hasEmail = form.fields.some((field) => field.type === "email");
+  if (form.subscribe !== "off" && !hasEmail) return "A form that signs people up needs an email field.";
+  if (form.emailTo && !isEmail(form.emailTo)) return "Check the address this form's answers go to.";
+  if (form.reply.on) {
+    if (!hasEmail) return "An automatic reply needs an email field, or there's nobody to send it to.";
+    if (!form.reply.subject || !form.reply.text) return "Write a subject and a text for the automatic reply, or switch it off.";
+    if (/\{\{/.test(form.reply.subject)) return "Names only work in the text of the automatic reply, not in its subject.";
+  }
   if (form.subscribe === "off" && !form.keep) return "Save the answers, or let the form sign people up. Otherwise it does nothing.";
   return null;
 }

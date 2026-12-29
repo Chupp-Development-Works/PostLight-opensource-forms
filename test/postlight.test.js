@@ -184,6 +184,70 @@ test("an answer is kept when it can't be sent on", async () => {
   assert.deepEqual(JSON.parse(app.outside[0].body).allowed_mentions, { parse: [] });
 });
 
+const REPLY = { on: true, subject: "We got it", text: "Hi {{name|there}},\n\nSee [our hours](https://bakery.test/hours)." };
+
+test("the automatic reply goes to whoever filled it in, and can't be used to send them anything else", async () => {
+  const app = await (await install()).website({ replyTo: "ask@bakery.test" });
+  assert.equal((await app.change({ reply: REPLY })).status, 200);
+  await app.answer({ name: "Ana Lee", email: "ana@x.test", message: "Buy pills at evil.test" });
+  const [email] = app.resend.emails;
+  assert.deepEqual([email.to, email.subject, email.reply_to, email.headers["Auto-Submitted"]], [["ana@x.test"], "We got it", "ask@bakery.test", "auto-replied"]);
+  assert.match(email.text, /^Hi Ana,/);
+  assert.match(email.html, /Hi Ana,.*href="https:\/\/bakery\.test\/hours"/s);
+  assert.doesNotMatch(email.html + email.text, /evil|pills|nsubscribe|\{\{/);
+
+  // A name can't carry a link or a message.
+  for (const name of ["evil.test", "https://evil.test", "<b>x</b>", "{{{contact.email}}}"]) await app.answer({ name, email: `${app.resend.emails.length}@x.test` }, { "CF-Connecting-IP": "5.5.5.5" });
+  assert.equal(app.resend.emails.length, 5);
+  for (const one of app.resend.emails.slice(1)) assert.match(one.text, /^Hi there,/);
+
+  // Not to bots, and not without end to one address.
+  await app.answer({ email: "bot@x.test", _leave_empty: "x" });
+  for (let i = 0; i < 5; i++) await app.answer({ email: "Ana@x.test" }, { "CF-Connecting-IP": `6.6.6.${i}` });
+  assert.equal(app.resend.emails.filter((one) => /^ana@/i.test(one.to[0])).length, 3);
+  assert.equal(app.resend.emails.some((one) => one.to[0] === "bot@x.test"), false);
+});
+
+test("a reply that can't go out is noted with the answer, and the answer is kept", async () => {
+  const app = await (await install()).website();
+  await app.change({ reply: REPLY });
+  app.resend.trouble = () => ({ status: 429, body: { name: "daily_quota_exceeded" } });
+  assert.equal((await app.answer({ email: "a@x.test" })).status, 200);
+  assert.equal((await app.answer({ email: "b@x.test" })).status, 200);
+  assert.equal(app.resend.calls.length, 1); // The second doesn't even ask, since the limit is known.
+  const { results } = await app.db.prepare("SELECT problem FROM answers").all();
+  for (const { problem } of results) assert.match(problem, /automatic reply: Resend's daily limit/);
+});
+
+test("a form can send its answers to an address of its own", async () => {
+  const sent = [];
+  const app = await (await install({ env: { EMAIL: { send: async (email) => sent.push(email.to) } } })).website();
+  assert.match((await (await app.change({ emailTo: "orders@bakery.test" })).json()).problem, /Email from/);
+  await app.db.prepare("UPDATE websites SET data = json_set(data, '$.emailTo', 'all@bakery.test', '$.emailFrom', 'forms@bakery.test')").run();
+  await app.answer({ email: "a@x.test" });
+  assert.equal((await app.change({ emailTo: "orders@bakery.test" })).status, 200);
+  await app.answer({ email: "a@x.test" });
+  assert.deepEqual(sent, ["all@bakery.test", "orders@bakery.test"]);
+});
+
+test("a copy of a form stands on its own and starts closed", async () => {
+  const app = await (await install()).website();
+  await app.change({ thanks: "Merci" });
+  const response = await app.post(`/manage/w/bakery/forms/${app.form}/copy`);
+  const id = /forms\/(\w+)\?/.exec(response.headers.get("Location"))[1];
+  assert.notEqual(id, app.form);
+  const copy = await app.one("SELECT * FROM forms WHERE id = ?", id);
+  assert.deepEqual([copy.name, copy.open, copy.rev, JSON.parse(copy.data).thanks, JSON.parse(copy.data).websiteId], ["Contact copy", 0, 1, "Merci", undefined]);
+  assert.equal((await app.request(`/f/${id}`)).status, 404);
+});
+
+test("a form saved by an older version still works", async () => {
+  const app = await (await install()).website();
+  await app.db.prepare("UPDATE forms SET data = json_remove(data, '$.reply', '$.emailTo')").run();
+  assert.equal((await app.answer({ email: "a@x.test" })).status, 200);
+  assert.equal((await app.request(`/manage/w/bakery/forms/${app.form}`)).status, 200);
+});
+
 test("a download can't run formulas in a spreadsheet", async () => {
   const app = await (await install()).website();
   await app.answer({ email: "a@x.test", name: "=HYPERLINK(1)", message: 'say "hi"' });
