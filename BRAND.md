@@ -2,7 +2,7 @@
 
 Copyright 2026 Chupp Development Works. All rights reserved.
 
-The Postlight name and the Postlight icon (`docs/icon.svg`, and the drawing in `src/brand.js`) are not part of the software license in [LICENSE](LICENSE).
+The Postlight name and the Postlight icon (`docs/icon.svg`, `src/email-icon.png`, and the drawings in `src/brand.js`) are not part of the software license in [LICENSE](LICENSE).
 
 **You may** keep the name and icon in place, unchanged, in a copy of Postlight that you're allowed to use under that license.
 

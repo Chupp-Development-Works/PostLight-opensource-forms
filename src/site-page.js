@@ -1,4 +1,4 @@
-import { ICON_URL } from "./brand.js";
+import { TAB_ICON_URL } from "./brand.js";
 import { textOn } from "./email.js";
 import { html, raw } from "./html.js";
 
@@ -37,4 +37,4 @@ export const sitePage = (website, title, body, status = 200) =>
 
 // For when it isn't known which website it's about.
 export const siteError = (title, message, status) =>
-  new Response(wrap(title, html`<link rel="icon" href="${ICON_URL}"><style>:root{--accent:#2456c4;--on:#fff}</style>`, html`<main><h1>${title}</h1><p>${message}</p></main>`), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": CLOSED } });
+  new Response(wrap(title, html`<link rel="icon" href="${TAB_ICON_URL}"><style>:root{--accent:#2456c4;--on:#fff}</style>`, html`<main><h1>${title}</h1><p>${message}</p></main>`), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": CLOSED } });

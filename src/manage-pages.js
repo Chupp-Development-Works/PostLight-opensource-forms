@@ -1,5 +1,5 @@
 import { MIN_PASSWORD, WAYS } from "./auth.js";
-import { HOME, ICON_URL, NAME, VERSION } from "./brand.js";
+import { HOME, ICON_URL, NAME, TAB_ICON_URL, VERSION } from "./brand.js";
 import { answerText, FIELD_TYPES, FORM, KEEP_DAYS, MAX_FIELDS, MAX_FORMS, MAX_WEBSITES, SPAM_DAYS, STARTERS } from "./config.js";
 import { BLOCKS } from "./email.js";
 import { plainHtml, scriptTag } from "./form-view.js";
@@ -28,7 +28,7 @@ const MESSAGES = {
 
 const page = (title, body) => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><link rel="icon" href="${ICON_URL}"><title>${title}: ${NAME}</title>${CSS}</head><body>${body}</body></html>`;
+<meta name="robots" content="noindex"><link rel="icon" href="${TAB_ICON_URL}"><title>${title}: ${NAME}</title>${CSS}</head><body>${body}</body></html>`;
 
 const TABS = [
   ["inbox", "Inbox", "M2 9.500h3.500l1 1.800h3l1-1.800H14M2 9.500v3.200c0 .400.400.800.800.800h10.400c.400 0 .800-.400.800-.800V9.500L12 3H4z"],

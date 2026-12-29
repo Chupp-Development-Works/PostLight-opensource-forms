@@ -8,6 +8,10 @@ export const VERSION = pkg.version;
 export const REPOSITORY = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(pkg.repository?.url ?? "")?.[1] ?? "";
 export const HOME = pkg.homepage;
 
-// A lamp post that is also the letter P.
-export const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><radialGradient id="g"><stop offset=".25" stop-color="#ffb650" stop-opacity=".55"/><stop offset="1" stop-color="#ffb650" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" rx="15" fill="#1b2330"/><circle cx="35" cy="25" r="24" fill="url(#g)"/><path d="M22.500 53V25a12.500 12.500 0 1 1 12.500 12.500h-3" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="35" cy="25" r="5" fill="#ffb650"/></svg>';
-export const ICON_URL = `data:image/svg+xml,${encodeURIComponent(ICON)}`;
+// A lighthouse: a light on a post.
+export const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1b2330"/><g stroke-linecap="round" stroke-linejoin="round"><path d="M27.5 29.500h9l4 23h-17z" fill="#fff" stroke="#fff" stroke-width="5"/><path d="M20 44l24-9" stroke="#1b2330" stroke-width="5"/><path d="M26 12.500l6-4 6 4z" fill="#fff" stroke="#fff" stroke-width="4.5"/><rect x="26" y="17.3" width="12" height="7" rx="1.5" fill="#ffd84a"/><path d="M43 20.800l11.5-6.300v12.600zM21 20.800L9.5 14.500v12.600z" fill="#ffd84a" stroke="#ffd84a" stroke-width="3.5"/></g></svg>';
+// Without the stripe and the round corners, which blur in a browser tab.
+export const TAB_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1b2330"/><path d="M24 32h16l4 24H20zM20 16L32 6l12 10z" fill="#fff"/><path d="M4 16v16l16-6v-4zM60 16v16l-16-6v-4zM24 20h16v8H24z" fill="#ffd84a"/></svg>';
+const url = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+export const ICON_URL = url(ICON);
+export const TAB_ICON_URL = url(TAB_ICON);

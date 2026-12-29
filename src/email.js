@@ -14,7 +14,7 @@ const DARK = html`<style>
   @media (prefers-color-scheme: dark) {
     .page { background: #0c1119 !important; } .card { background: #171e29 !important; } .ink { color: #eef2f8 !important; }
     .soft, .soft a { color: #a3afc3 !important; } .well { background: #0f151e !important; }
-    .line { border-color: #2b3546 !important; } .post-button { background: #ffb650 !important; } .post-button a { color: #1d1300 !important; }
+    .line { border-color: #2b3546 !important; } .post-button { background: #ffd84a !important; } .post-button a { color: #1d1300 !important; }
   }
   @media (max-width: 480px) { .pad { padding-left: 22px !important; padding-right: 22px !important; } }
 </style>`;
@@ -23,7 +23,7 @@ const fact = (label, value) => html`<tr>
   <td class="soft line" width="120" valign="top" style="padding:12px 12px 12px 0;border-top:1px solid #e3e8f0;font:15px/22px ${FONT};color:#5b6780">${label}</td>
   <td class="ink line" valign="top" style="padding:12px 0;border-top:1px solid #e3e8f0;font:15px/22px ${FONT};color:#131b28;word-break:break-word;white-space:pre-line">${value}</td></tr>`;
 
-const well = (text) => html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td class="well ink" bgcolor="#f3f6fa" style="background:#f3f6fa;border-left:4px solid #e8963a;border-radius:0 8px 8px 0;padding:18px 20px;font:17px/27px ${FONT};color:#131b28;white-space:pre-line;word-break:break-word">${text}</td></tr></table>`;
+const well = (text) => html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td class="well ink" bgcolor="#f3f6fa" style="background:#f3f6fa;border-left:4px solid #e0a000;border-radius:0 8px 8px 0;padding:18px 20px;font:17px/27px ${FONT};color:#131b28;white-space:pre-line;word-break:break-word">${text}</td></tr></table>`;
 
 const peekLine = (peek) => html`<div style="display:none;max-height:0;overflow:hidden">${peek.slice(0, 140)}</div>`;
 
@@ -50,7 +50,7 @@ export function answerEmail(website, answer, origin) {
     <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
       <td style="padding-right:12px"><img src="cid:${ICON_ID}" width="40" height="40" alt="" style="display:block;border:0"></td>
       <td style="font:600 20px/40px ${FONT};color:#ffffff">${NAME}</td></tr></table></td></tr>
-  <tr><td height="4" bgcolor="#ffb650" style="height:4px;font-size:0;line-height:0;background:#ffb650">&nbsp;</td></tr>
+  <tr><td height="4" bgcolor="#ffd84a" style="height:4px;font-size:0;line-height:0;background:#ffd84a">&nbsp;</td></tr>
   <tr><td class="card pad" bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 14px 14px;padding:34px 36px 36px">
     <h1 class="ink" style="margin:0 0 6px;font:600 28px/34px ${FONT};letter-spacing:-.4px;color:#131b28">${heading}</h1>
     <p class="soft" style="margin:0 0 24px;font:16px/24px ${FONT};color:#5b6780">${intro}</p>

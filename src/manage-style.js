@@ -3,7 +3,7 @@ import { html, raw } from "./html.js";
 // The same look as Uplight's manager, so all CDWorks projects feel alike.
 export const CSS = html`<style>${raw(`
 @font-face{font-family:"Postlight Sans";src:url(/fonts/sans.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--bg:#f2f4f8;--card:#fff;--well:#f6f8fb;--side:#101722;--ink:#131b28;--soft:#56617a;--line:#dfe4ec;--field:#b4bdcc;--accent:#131b28;--on:#fff;--pick:#2456c4;--good:#0f7d57;--warn:#935900;--bad:#c22f3d;--glow:#ffb650;--font:"Postlight Sans",system-ui,sans-serif}
+:root{--bg:#f2f4f8;--card:#fff;--well:#f6f8fb;--side:#101722;--ink:#131b28;--soft:#56617a;--line:#dfe4ec;--field:#b4bdcc;--accent:#131b28;--on:#fff;--pick:#2456c4;--good:#0f7d57;--warn:#935900;--bad:#c22f3d;--glow:#ffd84a;--font:"Postlight Sans",system-ui,sans-serif}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e131b;--card:#171e29;--well:#0f151e;--side:#090d13;--ink:#eef2f8;--soft:#99a5ba;--line:#28324380;--field:#45526a;--accent:#eef2f8;--on:#0e131b;--pick:#8fb4ff;--good:#52cf9b;--warn:#eab04a;--bad:#ff8585}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
