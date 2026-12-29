@@ -29,7 +29,7 @@ async function definition(form, website, url) {
 // The form on a page of its own, for a link or a QR code.
 export function formPageHtml(form, website, state = {}) {
   const turnstile = website.turnstileKey && html`<div class="cf-turnstile" data-sitekey="${website.turnstileKey}"></div>`;
-  return siteHtml(website, form.name, html`${drawForm(form, { action: `/f/${form.id}`, turnstile, ...state })}${website.turnstileKey && !state.isPreview && html`<script src="${TURNSTILE}/turnstile/v0/api.js" async defer></script>`}`, { css: formCss(website, "main") + whenCss(form, ".pl") });
+  return siteHtml(website, form.name, html`${drawForm(form, { action: `/f/${form.id}`, turnstile, ...state })}${website.turnstileKey && !state.isPreview && html`<script src="${TURNSTILE}/turnstile/v0/api.js" async defer></script>`}${!state.isPreview && form.fields.some((field) => field.type === "select") && html`<script src="/dropdown.js" defer></script>`}`, { css: formCss(website, "main") + whenCss(form, ".pl"), showName: false });
 }
 
 function formPage(form, website, state, status = 200) {
@@ -38,7 +38,7 @@ function formPage(form, website, state, status = 200) {
     status,
     headers: {
       ...PAGE_HEADERS,
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; script-src ${TURNSTILE}; frame-src ${TURNSTILE}; frame-ancestors ${["'self'", ...places].join(" ")}; base-uri 'none'`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; script-src 'self' ${TURNSTILE}; frame-src ${TURNSTILE}; frame-ancestors ${["'self'", ...places].join(" ")}; base-uri 'none'`,
     },
   });
 }
@@ -64,7 +64,7 @@ export async function handleForm(request, env, ctx, resend, [id, isJson, isThank
   const { form, website } = found;
   if (request.method === "GET" || request.method === "HEAD") {
     if (isJson) return definition(form, website, url);
-    if (isThanks) return sitePage(website, "Sent", html`<p style="white-space:pre-line">${form.thanks}</p>`);
+    if (isThanks) return sitePage(website, "Sent", html`<p style="white-space:pre-line">${form.thanks}</p>`, 200, { showName: false });
     return formPage(form, website);
   }
   if (request.method !== "POST" || isJson || isThanks) return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD, POST" } });

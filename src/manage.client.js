@@ -16,6 +16,8 @@ function make(tag, attributes = {}, ...children) {
   return element;
 }
 
+dressSelects(document); // From dropdown.client.js, which is sent along.
+
 // Menus
 
 const menus = [...document.querySelectorAll(".pop")];
@@ -461,6 +463,7 @@ function showView(text) {
   inside.open();
   inside.write(text);
   inside.close();
+  dressSelects(inside);
   // Links and buttons in the view shouldn't lead anywhere.
   for (const type of ["click", "submit"]) inside.addEventListener(type, (event) => (type === "submit" || event.target.closest("a")) && event.preventDefault());
   inside.documentElement.scrollTop = scroll;

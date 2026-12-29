@@ -26,10 +26,10 @@ const CLOSED = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' da
 const wrap = (title, head, body, isPublic = false) => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${!isPublic && html`<meta name="robots" content="noindex">`}<title>${title}</title><style>${raw(CSS)}</style>${head}</head><body>${body}</body></html>`.text;
 
-export function siteHtml(website, title, body, { css = "", heading = title, isPublic } = {}) {
+export function siteHtml(website, title, body, { css = "", heading = title, isPublic, showName = true } = {}) {
   const colors = `:root{--accent:${website.accent};--on:${textOn(website.accent)}}`;
   return wrap(`${title}: ${website.name}`, html`<style>${raw(colors + css)}</style>${website.logo && html`<link rel="icon" href="/picture/${website.logo}">`}`, html`<main>
-  <div class="site">${website.logo ? html`<img src="/picture/${website.logo}" alt="${website.name}">` : website.name}</div>${heading && html`<h1>${heading}</h1>`}${body}</main>`, isPublic);
+  ${(website.logo || showName) && html`<div class="site">${website.logo ? html`<img src="/picture/${website.logo}" alt="${website.name}">` : website.name}</div>`}${heading && html`<h1>${heading}</h1>`}${body}</main>`, isPublic);
 }
 
 export const sitePage = (website, title, body, status = 200, options = {}) =>

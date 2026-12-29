@@ -3,6 +3,9 @@
 ## 0.2.1
 
 - The bare address goes straight to the manager, with no page in between.
+- Dropdowns and checkboxes have a new look, in the manager and in forms, also in Firefox.
+- A form's own page shows your logo if you have one, but not the website's name any more.
+- The steps to update a copy made with the one-click button work now.
 
 ## 0.2.0
 

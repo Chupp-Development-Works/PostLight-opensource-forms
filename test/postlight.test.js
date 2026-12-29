@@ -201,6 +201,14 @@ test("Turnstile is asked when it's set up, and a failed check keeps the answer o
   assert.equal((await app.one("SELECT COUNT(*) AS n FROM answers")).n, 1);
 });
 
+test("the form's own page shows a logo, but not the website's name", async () => {
+  const app = await (await install()).website();
+  const main = async (path) => /<main>.*<\/main>/s.exec(await (await app.request(path)).text())[0];
+  for (const path of [`/f/${app.form}`, `/f/${app.form}/thanks`]) assert.doesNotMatch(await main(path), /Bakery/);
+  await app.db.prepare("UPDATE websites SET data = json_set(data, '$.logo', ?)").bind("a".repeat(24)).run();
+  assert.match(await main(`/f/${app.form}`), /<img src="\/picture\/a+" alt="Bakery">/);
+});
+
 test("a plain HTML form works without a script", async () => {
   const app = await (await install()).website();
   const bad = await app.answer({ email: "nope", name: "Ana" }, { Accept: "text/html" });

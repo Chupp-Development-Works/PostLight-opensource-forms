@@ -8,6 +8,7 @@ import { sendDue } from "./send.js";
 import { siteError } from "./site-page.js";
 import { AREAS, DAY_MS, ensureSchema, loadWebsites, servePicture } from "./store.js";
 import { SPAM_DAYS } from "./config.js";
+import dropdownJs from "./dropdown.client.js";
 import { handleForm } from "./submit.js";
 import { catchUp, forgetPending, handleConfirm, handleUnsubscribe, pullUnsubscribed } from "./subscribers.js";
 
@@ -82,8 +83,10 @@ export default {
       return handleNews(request, env, news.slice(1));
     }
     if (pathname === "/form.js") {
-      return new Response(formJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" } });
+      // Wrapped, so nothing of it can get in the way of the website's own scripts.
+      return new Response(`(() => {\n${dropdownJs}\n${formJs}\n})();\n`, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" } });
     }
+    if (pathname === "/dropdown.js") return new Response(`${dropdownJs}\ndressSelects(document);\n`, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" } });
     const picture = /^\/picture\/([0-9a-f]{24})$/.exec(pathname)?.[1];
     if (picture) return cachedPicture(request, env, ctx, picture);
     if (pathname === "/fonts/sans.woff2") return new Response(sansFont, { headers: { "Content-Type": "font/woff2", "Cache-Control": LONG } });

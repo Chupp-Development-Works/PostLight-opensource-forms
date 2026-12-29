@@ -175,7 +175,7 @@ const domainField = (value) => html`<div class="field"><label for="domains">Web 
   <p class="hint">Forms only work on the addresses listed here. One on each line. <code>www.</code> is included, and <code>*.example.com</code> covers everything below it. Add <code>localhost</code> to try things on your own computer.</p></div>`;
 
 export const newWebsitePage = (ctx, values) => shell({ ...ctx, title: "Add a website" }, html`<div class="narrow-list"><div class="head"><h1>Add a website</h1><a href="/manage">Back to websites</a></div>
-  <form class="card" method="post" action="/manage/new"><div class="field"><label for="name">Name</label><input id="name" name="name" value="${values.name}" maxlength="60" required placeholder="My website"><p class="hint">Visitors see it on form pages and in emails.</p></div>
+  <form class="card" method="post" action="/manage/new"><div class="field"><label for="name">Name</label><input id="name" name="name" value="${values.name}" maxlength="60" required placeholder="My website"><p class="hint">People see it in the emails they get.</p></div>
   ${domainField(values.domains)}<input type="hidden" name="timezone" data-my-timezone><button class="primary">Add website</button></form></div>`);
 
 export function settingsPage(ctx, site, { sentTo } = {}) {

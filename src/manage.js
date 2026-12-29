@@ -4,6 +4,7 @@ import { NAME } from "./brand.js";
 import { answerText, formProblem, isEmail, MAX_BLOCKS, MAX_FORMS, MAX_WEBSITES, readDomains, readForm, slugOf, STARTERS, WEBSITE, websiteProblem } from "./config.js";
 import { draftProblem, readNewsletter, renderNewsletter, sendProblem } from "./email.js";
 import * as pages from "./manage-pages.js";
+import dropdownJs from "./dropdown.client.js";
 import appJs from "./manage.client.js";
 import { forward } from "./notify.js";
 import { mailProblem, Resend, senderOf, setupProblem } from "./resend.js";
@@ -106,7 +107,7 @@ export async function handleManage(request, env, ctx) {
   if (section === "logout" && isPost) return redirect("/manage", null, [auth.endSession()]);
   if (section === "login") return redirect("/manage");
 
-  if (section === "app.js") return new Response(appJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" } });
+  if (section === "app.js") return new Response(`${dropdownJs}\n${appJs}`, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" } });
   if (section === "live.json") return json(await loadVersion(db));
   if (section === "update.json") {
     const { latest, version } = await checkUpdates(db, now);

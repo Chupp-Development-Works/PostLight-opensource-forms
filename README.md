@@ -374,12 +374,24 @@ Copies don't update themselves. When there's a newer version, a yellow button ap
 Everything you've made is in the database, so an update doesn't touch it. To be safe, [make a backup](#back-up-and-move) first.
 
 - **From a fork:** open your copy on GitHub, select **Sync fork**, then **Update branch**. Cloudflare then deploys it.
-- **From the one-click button or a terminal:** your copy isn't a fork, so it has no **Sync fork** button. In a copy of your repository, run the commands below. The first is only needed once.
+- **From the one-click button or a terminal:** your copy isn't a fork, so it has no **Sync fork** button. Clone your repository and run these commands in it.
+
+The first time, this takes over everything except `wrangler.jsonc`, which has your database id:
 
 ```sh
 git remote add postlight https://github.com/Chupp-Development-Works/PostLight-opensource-forms
 git fetch postlight
-git merge postlight/main --allow-unrelated-histories
+git merge postlight/main --allow-unrelated-histories -X theirs --no-commit
+git checkout HEAD -- wrangler.jsonc
+git commit -m "Update Postlight"
+git push
+```
+
+After that, an update is only this:
+
+```sh
+git fetch postlight
+git merge postlight/main
 git push
 ```
 

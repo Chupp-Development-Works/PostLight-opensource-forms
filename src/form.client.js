@@ -45,6 +45,7 @@
     // text color still come through.
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${data.css}</style>${data.html}`;
+    dressSelects(root); // From dropdown.client.js, which is sent along.
     const form = root.querySelector("form");
     const done = root.querySelector(".pl-done");
     const button = form.querySelector("button");
