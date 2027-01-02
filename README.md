@@ -1,4 +1,4 @@
-<img src="docs/icon.svg" width="72" height="72" alt="Postlight icon">
+<img src="docs/icon.svg" width="72" height="72" alt="Postlight icon" >
 
 # Postlight
 
